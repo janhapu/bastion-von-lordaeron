@@ -232,6 +232,7 @@ func setup(game: Node, cam: RTSCamera, map_ref: MapBuilder, enemies: Node3D, tow
 	_build_ui()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
+	_apply_responsive_layout.call_deferred()
 
 
 func set_main_menu_visible(vis: bool) -> void:
@@ -390,19 +391,28 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 
 	var ddef := DifficultyData.get_diff(diff_idx)
 	var pname := str(_profile_state_cache.get("active_name", "Kommandant"))
-	_lbl_level.text = "L%d: %s" % [int(level_def.get("id", 1)), level_def.get("name", "")]
+	var mobile := _is_mobile_mode()
+	_lbl_level.text = ("L%d" % int(level_def.get("id", 1))) if mobile else ("L%d: %s" % [int(level_def.get("id", 1)), level_def.get("name", "")])
 	_lbl_diff_badge.text = "[%s | %s]" % [ddef["name"], pname]
 	_lbl_diff_badge.add_theme_color_override("font_color", ddef["accent"])
 
 	var locked := _bank.get_locked_principal() if _bank else 0
-	_lbl_gold.text = "Gold: %d" % gold if locked == 0 else ("Gold: %d (+%dg Bank)" % [gold, locked])
-	_lbl_lives.text = "Leben: %d" % lives
+	if mobile:
+		_lbl_gold.text = "%dg" % gold if locked == 0 else ("%dg (+%d)" % [gold, locked])
+		_lbl_lives.text = "Leben %d" % lives
+		_lbl_wave.text = "W %d/%d" % [maxi(1, wave_idx), total_waves]
+	else:
+		_lbl_gold.text = "Gold: %d" % gold if locked == 0 else ("Gold: %d (+%dg Bank)" % [gold, locked])
+		_lbl_lives.text = "Leben: %d" % lives
+		_lbl_wave.text = "Welle %d/%d (%s)" % [maxi(1, wave_idx), total_waves, wave_title]
 	_lbl_lives.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35) if lives <= 6 else Color(0.98, 0.92, 0.78))
-	_lbl_wave.text = "Welle %d/%d (%s)" % [maxi(1, wave_idx), total_waves, wave_title]
 
 	if _bank:
 		var dep_cnt := _bank.active_deposits.size()
-		_btn_bank.text = "Bank [B]" if dep_cnt == 0 else ("Bank (%d) [B]" % dep_cnt)
+		if mobile:
+			_btn_bank.text = "Bank" if dep_cnt == 0 else ("Bank(%d)" % dep_cnt)
+		else:
+			_btn_bank.text = "Bank [B]" if dep_cnt == 0 else ("Bank (%d) [B]" % dep_cnt)
 
 	var m_done := bool(mission_status.get("done", false))
 	_mission_label.text = "Aufgabe: %s  |  %s" % [mission_status.get("desc", ""), mission_status.get("progress", "")]
@@ -428,16 +438,16 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 			_last_mutator_id = ""
 
 	if wave_idx >= total_waves and wave_active:
-		_btn_wave.text = "Endwelle aktiv"
+		_btn_wave.text = "Endwelle" if mobile else "Endwelle aktiv"
 		_btn_wave.disabled = true
 	elif wave_active:
-		_btn_wave.text = "Naechste (+15g)"
+		_btn_wave.text = "Naechste +15g" if mobile else "Naechste (+15g)"
 		_btn_wave.disabled = (wave_idx >= total_waves)
 	elif countdown > 0.0:
-		_btn_wave.text = "Welle (%ds | +15g)" % int(ceil(countdown))
+		_btn_wave.text = ("Welle (%ds)" % int(ceil(countdown))) if mobile else ("Welle (%ds | +15g)" % int(ceil(countdown)))
 		_btn_wave.disabled = false
 	else:
-		_btn_wave.text = "Welle %d starten" % (wave_idx + 1)
+		_btn_wave.text = ("Welle %d ▶" % (wave_idx + 1)) if mobile else ("Welle %d starten" % (wave_idx + 1))
 		_btn_wave.disabled = false
 
 	var sp_int := int(round(speed_mult))
@@ -2084,9 +2094,62 @@ func _build_end_modal() -> void:
 	_end_btn_row.add_child(_btn_next_level)
 
 
+func _get_css_viewport_size() -> Vector2:
+	if OS.has_feature("web"):
+		var w := float(JavaScriptBridge.eval("window.innerWidth || 0"))
+		var h := float(JavaScriptBridge.eval("window.innerHeight || 0"))
+		if w > 60.0 and h > 60.0:
+			return Vector2(w, h)
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var scr_scale := maxf(1.0, DisplayServer.screen_get_scale())
+	if win_sz.x > 60.0 and win_sz.y > 60.0:
+		return win_sz / scr_scale
+	return get_viewport().get_visible_rect().size
+
+
+func _get_ui_mode() -> String:
+	var css := _get_css_viewport_size()
+	var short_side := minf(css.x, css.y)
+	if css.y > css.x and short_side <= 680.0:
+		return "mobile_portrait"
+	if css.x >= css.y and short_side <= 560.0:
+		return "mobile_landscape"
+	return "desktop"
+
+
+func _is_mobile_mode() -> bool:
+	return _get_ui_mode() != "desktop"
+
+
 func _is_portrait_mode() -> bool:
+	var mode := _get_ui_mode()
+	if mode == "mobile_portrait":
+		return true
+	if mode == "mobile_landscape":
+		return false
 	var vp := get_viewport().get_visible_rect().size
 	return vp.y > vp.x or vp.x < 820.0
+
+
+func _sync_mobile_scale() -> void:
+	var win := get_window()
+	if not is_instance_valid(win):
+		return
+	var css := _get_css_viewport_size()
+	var short_side := minf(css.x, css.y)
+	var aspect := css.x / maxf(1.0, css.y)
+	var desired_csf := 1.0
+	if css.y > css.x and short_side <= 680.0:
+		desired_csf = clampf(1440.0 / 440.0, 1.0, 3.3)
+	elif css.x >= css.y and short_side <= 560.0:
+		if aspect >= 1.6:
+			desired_csf = clampf(900.0 / 470.0, 1.0, 2.0)
+		else:
+			desired_csf = clampf(1440.0 / 760.0, 1.0, 2.0)
+	elif short_side <= 780.0:
+		desired_csf = 2.0 if css.y > css.x else 1.28
+	if absf(win.content_scale_factor - desired_csf) > 0.02:
+		win.content_scale_factor = desired_csf
 
 
 func _clamp_center_panel(p: PanelContainer, max_half_w: float, top_off: float, bot_off: float) -> void:
@@ -2102,13 +2165,17 @@ func _clamp_center_panel(p: PanelContainer, max_half_w: float, top_off: float, b
 
 
 func _apply_responsive_layout() -> void:
+	_sync_mobile_scale()
 	var vp := get_viewport().get_visible_rect().size
-	var portrait := _is_portrait_mode()
+	var mode := _get_ui_mode()
+	var portrait := (mode == "mobile_portrait") or (mode == "desktop" and _is_portrait_mode())
+	var m_land := (mode == "mobile_landscape")
+	var m_any := (mode != "desktop")
 
 	# 1. Main Menu responsive adaptation
 	if _menu_frame:
-		var m := 8.0 if portrait else 26.0
-		var mv := 8.0 if portrait else 20.0
+		var m := 6.0 if portrait else (8.0 if m_land else 26.0)
+		var mv := 6.0 if m_any else 20.0
 		_menu_frame.offset_left = m
 		_menu_frame.offset_top = mv
 		_menu_frame.offset_right = -m
@@ -2116,57 +2183,63 @@ func _apply_responsive_layout() -> void:
 	if _menu_hdr_box:
 		_menu_hdr_box.vertical = portrait
 	if _menu_title_lbl:
-		_menu_title_lbl.add_theme_font_size_override("font_size", 17 if portrait else 24)
+		_menu_title_lbl.add_theme_font_size_override("font_size", 18 if portrait else (17 if m_land else 24))
 	if _menu_sub_lbl:
-		_menu_sub_lbl.visible = not portrait or vp.x >= 600.0
+		_menu_sub_lbl.visible = not m_any and (not portrait or vp.x >= 600.0)
 	if _btn_menu_resume:
-		_btn_menu_resume.custom_minimum_size = Vector2(0 if portrait else 220, 38 if portrait else 44)
+		_btn_menu_resume.custom_minimum_size = Vector2(0, 40) if portrait else (Vector2(165, 36) if m_land else Vector2(220, 44))
+		_btn_menu_resume.add_theme_font_size_override("font_size", 14 if portrait else (13 if m_land else 14))
 	if _btn_menu_start:
-		_btn_menu_start.custom_minimum_size = Vector2(0 if portrait else 210, 38 if portrait else 44)
+		_btn_menu_start.custom_minimum_size = Vector2(0, 44) if portrait else (Vector2(185, 36) if m_land else Vector2(210, 44))
+		_btn_menu_start.add_theme_font_size_override("font_size", 15 if portrait else (14 if m_land else 15))
 
 	if _menu_prof_box:
 		_menu_prof_box.vertical = portrait
 	if _menu_prof_controls:
 		_menu_prof_controls.vertical = portrait
+	if _menu_profile_label:
+		_menu_profile_label.add_theme_font_size_override("font_size", 12 if m_any else 13)
 	if _menu_profile_opt:
-		_menu_profile_opt.custom_minimum_size = Vector2(0 if portrait else 165, 32)
+		_menu_profile_opt.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(120, 30) if m_land else Vector2(165, 32))
 	if _menu_profile_input:
-		_menu_profile_input.custom_minimum_size = Vector2(0 if portrait else 180, 32)
+		_menu_profile_input.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(120, 30) if m_land else Vector2(180, 32))
 	if _menu_btn_prof_new:
-		_menu_btn_prof_new.custom_minimum_size = Vector2(130 if portrait else 160, 32)
-		_menu_btn_prof_new.text = "Profil +" if portrait else "Profil anlegen / laden"
+		_menu_btn_prof_new.custom_minimum_size = Vector2(92, 36) if portrait else (Vector2(66, 30) if m_land else Vector2(160, 32))
+		_menu_btn_prof_new.text = "Neu +" if m_any else "Profil anlegen / laden"
 
 	if _menu_body_box:
 		_menu_body_box.vertical = portrait
 	if _menu_nav_panel:
-		_menu_nav_panel.custom_minimum_size = Vector2(0, 42) if portrait else Vector2(205, 0)
+		_menu_nav_panel.custom_minimum_size = Vector2(0, 42) if portrait else (Vector2(146, 0) if m_land else Vector2(205, 0))
 	if _menu_nav_box:
 		_menu_nav_box.vertical = not portrait
 	if _menu_nav_spacer:
-		_menu_nav_spacer.visible = not portrait
+		_menu_nav_spacer.visible = not m_any
 	if _menu_start_summary:
-		_menu_start_summary.visible = not portrait
+		_menu_start_summary.visible = not m_any
 	var short_tabs := ["Kampagne", "Tuerme", "Gegner", "Optionen"]
 	var long_tabs := ["Kampagne & Start", "Turm-Stammbaum", "Gegner-Lexikon", "Einstellungen & Hilfe"]
 	for i in range(_menu_tab_btns.size()):
 		var tb := _menu_tab_btns[i]
-		tb.text = short_tabs[i] if portrait else long_tabs[i]
+		tb.text = short_tabs[i] if m_any else long_tabs[i]
 		tb.alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
-		tb.custom_minimum_size = Vector2(0, 34 if portrait else 40)
-		tb.add_theme_font_size_override("font_size", 11 if portrait else 13)
+		tb.custom_minimum_size = Vector2(0, 36 if m_any else 40)
+		tb.add_theme_font_size_override("font_size", 12 if portrait else (13 if m_land else 13))
 
 	if _menu_diff_grid:
 		_menu_diff_grid.columns = 2 if portrait else DifficultyData.get_count()
 	if _menu_lvl_hdr_box:
 		_menu_lvl_hdr_box.vertical = portrait
+	if _menu_unlock_all_btn:
+		_menu_unlock_all_btn.custom_minimum_size = Vector2(0, 34) if portrait else (Vector2(165, 30) if m_land else Vector2(185, 30))
 	if _menu_lvl_grid:
 		_menu_lvl_grid.columns = 1 if portrait else 2
 	if _menu_lex_grid:
-		_menu_lex_grid.columns = 1 if portrait else 3
+		_menu_lex_grid.columns = 1 if portrait else (2 if m_land else 3)
 	if _menu_vol_box:
 		_menu_vol_box.vertical = portrait
 	if _menu_vol_lbl:
-		_menu_vol_lbl.custom_minimum_size = Vector2(0 if portrait else 180, 0)
+		_menu_vol_lbl.custom_minimum_size = Vector2(0 if m_any else 180, 0)
 	if _menu_vol_slider:
 		_menu_vol_slider.custom_minimum_size = Vector2(0 if portrait else 160, 24)
 	if _menu_mute_btn:
@@ -2174,90 +2247,145 @@ func _apply_responsive_layout() -> void:
 	if _menu_opt_box:
 		_menu_opt_box.vertical = portrait
 	if _menu_autowave_btn:
-		_menu_autowave_btn.custom_minimum_size = Vector2(0 if portrait else 220, 36)
+		_menu_autowave_btn.custom_minimum_size = Vector2(0 if m_any else 220, 36)
 	if _menu_speed_btn:
-		_menu_speed_btn.custom_minimum_size = Vector2(0 if portrait else 200, 36)
+		_menu_speed_btn.custom_minimum_size = Vector2(0 if m_any else 200, 36)
 	if _menu_prog_box:
 		_menu_prog_box.vertical = portrait
 	if _menu_settings_unlock_btn:
-		_menu_settings_unlock_btn.custom_minimum_size = Vector2(0 if portrait else 220, 34)
+		_menu_settings_unlock_btn.custom_minimum_size = Vector2(0 if m_any else 220, 34)
 	if _menu_btn_reset:
-		_menu_btn_reset.custom_minimum_size = Vector2(0 if portrait else 220, 34)
+		_menu_btn_reset.custom_minimum_size = Vector2(0 if m_any else 220, 34)
 	if _menu_save_box:
 		_menu_save_box.vertical = portrait
+	if _menu_save_code_input:
+		_menu_save_code_input.custom_minimum_size = Vector2(0, 34) if portrait else Vector2(160, 32)
 	if _menu_btn_code_exp:
 		_menu_btn_code_exp.custom_minimum_size = Vector2(0 if portrait else 180, 32)
 	if _menu_btn_code_imp:
 		_menu_btn_code_imp.custom_minimum_size = Vector2(0 if portrait else 110, 32)
 
 	# 2. Battle HUD responsive adaptation
+	var top_fsize := 14 if m_any else 13
+	if _lbl_level:
+		_lbl_level.add_theme_font_size_override("font_size", top_fsize)
+	if _lbl_gold:
+		_lbl_gold.add_theme_font_size_override("font_size", top_fsize)
+	if _lbl_lives:
+		_lbl_lives.add_theme_font_size_override("font_size", top_fsize)
+	if _lbl_wave:
+		_lbl_wave.add_theme_font_size_override("font_size", 13 if m_any else 12)
+	if _lbl_diff_badge:
+		_lbl_diff_badge.visible = not m_any
+
 	if _top_bar:
-		_top_bar.offset_left = 6 if portrait else 10
-		_top_bar.offset_right = -6 if portrait else -10
-		_top_bar.offset_bottom = 92 if portrait else 54
+		_top_bar.offset_left = 6 if (portrait or m_land) else 10
+		_top_bar.offset_right = -6 if (portrait or m_land) else -10
+		_top_bar.offset_top = 6 if portrait else (4 if m_land else 8)
+		_top_bar.offset_bottom = 88 if portrait else (44 if m_land else 54)
 	if _top_bar_box:
 		_top_bar_box.vertical = portrait
 	if _btn_tree:
-		_btn_tree.visible = not portrait
-	if _btn_bank:
-		_btn_bank.custom_minimum_size = Vector2(0 if portrait else 86, 32 if portrait else 30)
-		_btn_bank.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_BEGIN
-	if _btn_menu_top:
-		_btn_menu_top.text = "Menue" if portrait else "Menue [M]"
-		_btn_menu_top.custom_minimum_size = Vector2(0 if portrait else 90, 32 if portrait else 30)
-		_btn_menu_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_BEGIN
-	if _btn_intel:
-		_btn_intel.text = "Info" if portrait else "Welle-Info [I]"
-		_btn_intel.custom_minimum_size = Vector2(0 if portrait else 102, 32 if portrait else 30)
-		_btn_intel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_BEGIN
-	if _btn_wave:
-		_btn_wave.custom_minimum_size = Vector2(0 if portrait else 138, 32 if portrait else 30)
-		_btn_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_BEGIN
-	if _btn_speed:
-		_btn_speed.custom_minimum_size = Vector2(42 if portrait else 46, 32 if portrait else 30)
+		_btn_tree.visible = not (portrait or m_land)
 	if _btn_help:
+		_btn_help.visible = not m_any
 		_btn_help.custom_minimum_size = Vector2(30, 32 if portrait else 30)
 
+	var top_btns: Array[Button] = [_btn_bank, _btn_intel, _btn_wave, _btn_speed, _btn_menu_top]
+	for tb_top in top_btns:
+		if tb_top:
+			tb_top.add_theme_font_size_override("font_size", 12 if portrait else 13)
+
+	if portrait:
+		if _btn_bank:
+			_btn_bank.custom_minimum_size = Vector2(62, 36)
+			_btn_bank.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_intel:
+			_btn_intel.text = "Info"
+			_btn_intel.custom_minimum_size = Vector2(52, 36)
+			_btn_intel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_wave:
+			_btn_wave.custom_minimum_size = Vector2(0, 36)
+			_btn_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if _btn_speed:
+			_btn_speed.custom_minimum_size = Vector2(48, 36)
+		if _btn_menu_top:
+			_btn_menu_top.text = "Menue"
+			_btn_menu_top.custom_minimum_size = Vector2(58, 36)
+			_btn_menu_top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	elif m_land:
+		if _btn_bank:
+			_btn_bank.custom_minimum_size = Vector2(66, 30)
+			_btn_bank.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_intel:
+			_btn_intel.text = "Info"
+			_btn_intel.custom_minimum_size = Vector2(54, 30)
+			_btn_intel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_wave:
+			_btn_wave.custom_minimum_size = Vector2(116, 30)
+			_btn_wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_speed:
+			_btn_speed.custom_minimum_size = Vector2(44, 30)
+		if _btn_menu_top:
+			_btn_menu_top.text = "Menue"
+			_btn_menu_top.custom_minimum_size = Vector2(62, 30)
+			_btn_menu_top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	else:
+		if _btn_bank:
+			_btn_bank.custom_minimum_size = Vector2(86, 30)
+			_btn_bank.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_intel:
+			_btn_intel.text = "Welle-Info [I]"
+			_btn_intel.custom_minimum_size = Vector2(102, 30)
+			_btn_intel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_wave:
+			_btn_wave.custom_minimum_size = Vector2(138, 30)
+			_btn_wave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		if _btn_speed:
+			_btn_speed.custom_minimum_size = Vector2(46, 30)
+		if _btn_menu_top:
+			_btn_menu_top.text = "Menue [M]"
+			_btn_menu_top.custom_minimum_size = Vector2(90, 30)
+			_btn_menu_top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
 	if _mission_row:
-		_mission_row.offset_left = 6 if portrait else 10
-		_mission_row.offset_top = 96 if portrait else 60
-		_mission_row.offset_bottom = 128 if portrait else 96
-		_mission_row.offset_right = -6 if portrait else -345
+		_mission_row.offset_left = 6 if (portrait or m_land) else 10
+		_mission_row.offset_top = 92 if portrait else (48 if m_land else 60)
+		_mission_row.offset_bottom = 122 if portrait else (76 if m_land else 96)
+		_mission_row.offset_right = -176 if portrait else (-210 if m_land else -345)
 	if _zoom_panel:
-		_zoom_panel.offset_top = 132 if portrait else 60
-		_zoom_panel.offset_bottom = 168 if portrait else 98
-		_zoom_panel.offset_left = -212 if portrait else -335
-		_zoom_panel.offset_right = -6 if portrait else -10
+		_zoom_panel.offset_top = 90 if portrait else (48 if m_land else 60)
+		_zoom_panel.offset_bottom = 124 if portrait else (78 if m_land else 98)
+		_zoom_panel.offset_left = -170 if portrait else (-202 if m_land else -335)
+		_zoom_panel.offset_right = -6 if (portrait or m_land) else -10
 	if _zoom_lbl:
-		_zoom_lbl.visible = not portrait
+		_zoom_lbl.visible = not (portrait or m_land)
 	if _zoom_slider:
-		_zoom_slider.visible = not portrait
+		_zoom_slider.visible = not (portrait or m_land)
 	if _btn_fit:
-		_btn_fit.text = "Ganz" if portrait else "Ganze Karte [F]"
-		_btn_fit.custom_minimum_size = Vector2(54 if portrait else 114, 26 if portrait else 24)
+		_btn_fit.text = "Ganz" if (portrait or m_land) else "Ganze Karte [F]"
+		_btn_fit.custom_minimum_size = Vector2(46, 28) if portrait else (Vector2(50, 26) if m_land else Vector2(114, 24))
 	if _btn_map_toggle:
-		_btn_map_toggle.visible = portrait
+		_btn_map_toggle.visible = portrait or m_land
+		_btn_map_toggle.custom_minimum_size = Vector2(48, 28) if portrait else Vector2(52, 26)
 
 	if _bottom_box:
-		_bottom_box.vertical = portrait
+		_bottom_box.vertical = portrait or m_land
 		_bottom_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_bottom_box.offset_left = 6 if portrait else 10
-		_bottom_box.offset_right = -6 if portrait else -10
-		_bottom_box.offset_bottom = -10 if portrait else -8
-		_bottom_box.offset_top = (-468 if _portrait_map_visible else -356) if portrait else -222
-		_bottom_box.add_theme_constant_override("separation", 6 if portrait else 10)
+		_bottom_box.offset_left = 6 if (portrait or m_land) else 10
+		_bottom_box.offset_right = -6 if (portrait or m_land) else -10
+		_bottom_box.offset_bottom = -8 if portrait else (-6 if m_land else -8)
+		_bottom_box.offset_top = -196 if portrait else (-80 if m_land else -222)
+		_bottom_box.add_theme_constant_override("separation", 6 if (portrait or m_land) else 10)
 	if _map_panel:
-		_map_panel.visible = (not portrait) or _portrait_map_visible
-		_map_panel.custom_minimum_size = Vector2(0, 110) if portrait else Vector2(215, 208)
-	if _insp_panel:
-		_insp_panel.custom_minimum_size = Vector2(0, 118) if portrait else Vector2.ZERO
-	if _cmd_panel:
-		_cmd_panel.custom_minimum_size = Vector2(0, 212) if portrait else Vector2(540, 208)
-	if _cmd_hint:
-		_cmd_hint.visible = not portrait
-	for b in _cmd_buttons:
-		b.custom_minimum_size = Vector2(0, 52) if portrait else Vector2.ZERO
-		b.add_theme_font_size_override("font_size", 14 if portrait else 12)
+		_map_panel.visible = (not (portrait or m_land)) or _portrait_map_visible
+		_map_panel.custom_minimum_size = Vector2(0, 120) if portrait else (Vector2(160, 100) if m_land else Vector2(215, 208))
+	if _btn_target_mode:
+		_btn_target_mode.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(0, 34) if m_land else Vector2(138, 30))
+		_btn_target_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL if m_any else Control.SIZE_SHRINK_BEGIN
+	if _btn_sell:
+		_btn_sell.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(0, 34) if m_land else Vector2(150, 30))
+		_btn_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL if m_any else Control.SIZE_SHRINK_BEGIN
 
 	# 3. Modals & Banners responsive clamping
 	if _help_rune_row:
@@ -2269,23 +2397,26 @@ func _apply_responsive_layout() -> void:
 	if _end_btn_row:
 		_end_btn_row.vertical = portrait
 
-	var hw_banner := minf(330.0, vp.x * 0.5 - 8.0)
+	var hw_banner := minf(330.0 if not m_land else 520.0, vp.x * 0.5 - 8.0)
 	if _banner_panel:
 		_banner_panel.offset_left = -hw_banner
 		_banner_panel.offset_right = hw_banner
-		_banner_panel.offset_top = 172 if portrait else 102
-		_banner_panel.offset_bottom = 208 if portrait else 138
-	var hw_intel := minf(350.0, vp.x * 0.5 - 8.0)
+		_banner_panel.offset_top = 128 if portrait else (80 if m_land else 102)
+		_banner_panel.offset_bottom = 164 if portrait else (114 if m_land else 138)
+	var hw_intel := minf(350.0 if not m_land else 520.0, vp.x * 0.5 - 8.0)
 	if _wave_intel_panel:
 		_wave_intel_panel.offset_left = -hw_intel
 		_wave_intel_panel.offset_right = hw_intel
-		_wave_intel_panel.offset_top = 172 if portrait else 102
-		_wave_intel_panel.offset_bottom = 216 if portrait else 148
+		_wave_intel_panel.offset_top = 128 if portrait else (80 if m_land else 102)
+		_wave_intel_panel.offset_bottom = 172 if portrait else (120 if m_land else 148)
 
 	_clamp_center_panel(_help_panel, 315.0, -230.0 if portrait else -195.0, 230.0 if portrait else 165.0)
 	_clamp_center_panel(_bank_modal, 350.0, -290.0, 240.0 if portrait else 195.0)
 	_clamp_center_panel(_tree_modal, 520.0, -315.0, 240.0 if portrait else 205.0)
 	_clamp_center_panel(_end_modal, 280.0, -185.0 if portrait else -155.0, 185.0 if portrait else 155.0)
+
+	_last_cmd_sig = ""
+	_refresh_inspector_and_command_card()
 
 
 func _on_cmd_button_pressed(slot: int) -> void:
@@ -2306,20 +2437,25 @@ func _calc_effective_preview(t: Tower, target_def: Dictionary) -> Dictionary:
 
 
 func _refresh_inspector_and_command_card() -> void:
+	var ui_mode := _get_ui_mode()
+	var desktop_p := (ui_mode == "desktop") and _is_portrait_mode()
+	var eff_mode := "mobile_portrait" if desktop_p else ui_mode
 	var sig := ""
 	if is_instance_valid(_selected_tower):
-		sig = "%d|%d|%s|%d|%d|%d|%d|%d|%d" % [
-			_gold_cache, _selected_tower.get_instance_id(), _selected_tower.tower_id,
+		sig = "%s|%d|%d|%s|%d|%d|%d|%d|%d|%d" % [
+			eff_mode, _gold_cache, _selected_tower.get_instance_id(), _selected_tower.tower_id,
 			_selected_tower.overcharge_rank, _selected_tower.target_mode,
 			_selected_tower.kills, int(round(_selected_tower.buff_dmg_mult * 100.0)),
 			int(round(_selected_tower.buff_speed_mult * 100.0)), int(_selected_tower.total_damage)
 		]
 	else:
-		sig = "%d|none|%s|%d" % [_gold_cache, _active_build_id, int(_wave_intel_cache.get("wave_num", 0))]
+		sig = "%s|%d|none|%s|%d" % [eff_mode, _gold_cache, _active_build_id, int(_wave_intel_cache.get("wave_num", 0))]
 	if sig == _last_cmd_sig:
 		return
 	_last_cmd_sig = sig
 
+	var is_mp := (eff_mode == "mobile_portrait")
+	var is_ml := (eff_mode == "mobile_landscape")
 	var used_slots := 0
 	if is_instance_valid(_selected_tower):
 		var t := _selected_tower
@@ -2327,6 +2463,7 @@ func _refresh_inspector_and_command_card() -> void:
 		var rank_str := "" if t.overcharge_rank == 0 else ("  [Meister-Rang %d]" % t.overcharge_rank)
 		_lbl_sel_title.text = "%s (Stufe %d)%s" % [def["name"], int(def["tier"]), rank_str]
 		_lbl_sel_title.add_theme_color_override("font_color", def["accent"])
+		_lbl_sel_title.add_theme_font_size_override("font_size", 15 if (is_mp or is_ml) else 17)
 
 		var chain := TowerData.get_parent_chain(t.tower_id)
 		var chain_names: PackedStringArray = []
@@ -2415,12 +2552,17 @@ func _refresh_inspector_and_command_card() -> void:
 			var bdef := TowerData.get_def(_active_build_id)
 			_lbl_sel_title.text = "BAUMODUS: %s (%dg)" % [bdef["name"], int(bdef["direct_cost"])]
 			_lbl_sel_title.add_theme_color_override("font_color", bdef["accent"])
-			_lbl_sel_breadcrumb.text = "Linksklick auf gruenes Feld zum Bauen | Rechtsklick = Abbruch"
+			_lbl_sel_title.add_theme_font_size_override("font_size", 14 if (is_mp or is_ml) else 17)
+			if is_mp or is_ml:
+				_lbl_sel_breadcrumb.text = "Tippe auf gruenes Feld zum Bauen (erneut tippen = Abbruch)"
+			else:
+				_lbl_sel_breadcrumb.text = "Linksklick auf gruenes Feld zum Bauen | Rechtsklick = Abbruch"
 			_lbl_sel_stats.text = "Schaden: %.0f  |  Tempo: %.2f/s  |  Reichw.: %.1fm  |  %s" % [
 				float(bdef["damage"]), float(bdef["attack_rate"]), float(bdef["range"]), bdef["target_class_label"]
 			]
 			_lbl_sel_special.text = "SPEZIALFAEHIGKEIT: %s\nAUSBAU: %s" % [bdef["ability_tag"], bdef["upgrade_preview"]]
 		else:
+			_lbl_sel_title.add_theme_font_size_override("font_size", 17)
 			if not _wave_intel_cache.is_empty():
 				_lbl_sel_title.text = "WELLE %d/%d: %s" % [
 					int(_wave_intel_cache.get("wave_num", 1)), int(_wave_intel_cache.get("total_waves", 1)), _wave_intel_cache.get("title", "")
@@ -2442,7 +2584,7 @@ func _refresh_inspector_and_command_card() -> void:
 				_lbl_sel_stats.text = "Tipp: [2] Greifen-Flak kontert FLUG; [4] Arkan kontert MECH & AETHER!"
 				_lbl_sel_special.text = "Bank-Tipp: Beliebiges Gold fuer 1-6 Wellen mit exponentiellem Zins anlegen!"
 
-		_cmd_title.text = "TURMBAU (5 KLARE PFADE)"
+		_cmd_title.text = "TURMBAU" if is_ml else "TURMBAU (5 KLARE PFADE)"
 		_cmd_hint.text = "[1-5] waehlen, Klick = Bauen"
 		for i in range(TowerData.BASE_BUILD_ORDER.size()):
 			var tid := TowerData.BASE_BUILD_ORDER[i]
@@ -2450,7 +2592,12 @@ func _refresh_inspector_and_command_card() -> void:
 			var cost := int(_game.get_build_cost(tid)) if is_instance_valid(_game) and _game.has_method("get_build_cost") else int(tdef["direct_cost"])
 			var b := _cmd_buttons[i]
 			b.visible = true
-			b.text = "[%s] %s (%dg)\n%s" % [tdef["hotkey"], tdef["name"], cost, tdef["short_tag"]]
+			if is_ml:
+				b.text = "%s\n%dg" % [tdef["name"], cost]
+			elif is_mp:
+				b.text = "%s (%dg)\n%s" % [tdef["name"], cost, tdef["short_tag"]]
+			else:
+				b.text = "[%s] %s (%dg)\n%s" % [tdef["hotkey"], tdef["name"], cost, tdef["short_tag"]]
 			b.disabled = _gold_cache < cost
 			_style_button(b, tdef["accent"], _active_build_id == tid)
 			_cmd_actions[i] = func(): build_requested.emit(tid)
@@ -2458,7 +2605,12 @@ func _refresh_inspector_and_command_card() -> void:
 		var btree := _cmd_buttons[5]
 		btree.visible = true
 		btree.disabled = false
-		btree.text = "[T] Stammbaum (14 Tuerme)\nAlle 5 klaren Pfade ansehen"
+		if is_ml:
+			btree.text = "Stammbaum\n14 Tuerme"
+		elif is_mp:
+			btree.text = "Stammbaum\n14 Tuerme ansehen"
+		else:
+			btree.text = "[T] Stammbaum (14 Tuerme)\nAlle 5 klaren Pfade ansehen"
 		_style_button(btree, Color(0.45, 0.78, 1.0))
 		_cmd_actions[5] = toggle_stammbaum_modal
 		used_slots = 6
@@ -2467,6 +2619,76 @@ func _refresh_inspector_and_command_card() -> void:
 		_cmd_buttons[j].visible = false
 		_cmd_buttons[j].disabled = false
 		_cmd_actions[j] = Callable()
+
+	# Responsive Deck & Inspector Visibility per Screen Mode
+	var has_sel := is_instance_valid(_selected_tower)
+	var has_build := (not has_sel) and (_active_build_id != "")
+	if is_mp:
+		if _bottom_box:
+			_bottom_box.vertical = true
+		if _insp_panel:
+			_insp_panel.visible = has_sel or has_build
+			_insp_panel.custom_minimum_size = Vector2(0, 104) if has_sel else Vector2(0, 48)
+		if _lbl_sel_breadcrumb:
+			_lbl_sel_breadcrumb.visible = has_build
+		if _lbl_sel_stats:
+			_lbl_sel_stats.visible = has_sel
+		if _lbl_sel_special:
+			_lbl_sel_special.visible = has_sel
+		if _cmd_grid:
+			_cmd_grid.columns = 1 if (has_sel and used_slots <= 1) else 2
+		if _cmd_panel:
+			_cmd_panel.custom_minimum_size = Vector2(0, 102) if has_sel else Vector2(0, 184)
+		if _cmd_hint:
+			_cmd_hint.visible = false
+		for b in _cmd_buttons:
+			b.custom_minimum_size = Vector2(0, 50)
+			b.add_theme_font_size_override("font_size", 13)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	elif is_ml:
+		if _bottom_box:
+			_bottom_box.vertical = not has_sel
+		if _insp_panel:
+			_insp_panel.visible = has_sel or has_build
+			_insp_panel.custom_minimum_size = Vector2(400, 104) if has_sel else Vector2(0, 38)
+		if _lbl_sel_breadcrumb:
+			_lbl_sel_breadcrumb.visible = has_build
+		if _lbl_sel_stats:
+			_lbl_sel_stats.visible = has_sel
+		if _lbl_sel_special:
+			_lbl_sel_special.visible = has_sel
+		if _cmd_grid:
+			_cmd_grid.columns = (1 if used_slots <= 1 else 2) if has_sel else 6
+		if _cmd_panel:
+			_cmd_panel.custom_minimum_size = Vector2(430, 104) if has_sel else Vector2(0, 74)
+		if _cmd_hint:
+			_cmd_hint.visible = false
+		for b in _cmd_buttons:
+			b.custom_minimum_size = Vector2(0, 54 if has_sel else 50)
+			b.add_theme_font_size_override("font_size", 13 if has_sel else 12)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT if has_sel else HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		if _bottom_box:
+			_bottom_box.vertical = false
+		if _insp_panel:
+			_insp_panel.visible = true
+			_insp_panel.custom_minimum_size = Vector2.ZERO
+		if _lbl_sel_breadcrumb:
+			_lbl_sel_breadcrumb.visible = true
+		if _lbl_sel_stats:
+			_lbl_sel_stats.visible = true
+		if _lbl_sel_special:
+			_lbl_sel_special.visible = true
+		if _cmd_grid:
+			_cmd_grid.columns = 2
+		if _cmd_panel:
+			_cmd_panel.custom_minimum_size = Vector2(540, 208)
+		if _cmd_hint:
+			_cmd_hint.visible = true
+		for b in _cmd_buttons:
+			b.custom_minimum_size = Vector2.ZERO
+			b.add_theme_font_size_override("font_size", 12)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 func _draw_world_overlay() -> void:
@@ -2477,6 +2699,7 @@ func _draw_world_overlay() -> void:
 		return
 
 	var font := ThemeDB.fallback_font
+	var mobile := _is_mobile_mode()
 	if is_instance_valid(_enemies_node):
 		for c in _enemies_node.get_children():
 			if c is Enemy:
@@ -2487,8 +2710,8 @@ func _draw_world_overlay() -> void:
 				if cam3d.is_position_behind(head):
 					continue
 				var sp := cam3d.unproject_position(head)
-				var w := 64.0 if e.is_boss else 42.0
-				var h := 7.0 if e.is_boss else 5.0
+				var w := (72.0 if e.is_boss else 48.0) if mobile else (64.0 if e.is_boss else 42.0)
+				var h := (8.0 if e.is_boss else 6.0) if mobile else (7.0 if e.is_boss else 5.0)
 				var bar_alpha := 0.42 if e.is_currently_stealthed() else 0.92
 				var rect_bg := Rect2(sp.x - w * 0.5 - 1.0, sp.y - h - 1.0, w + 2.0, h + 2.0)
 				var border_col := Color(0.95, 0.78, 0.26, bar_alpha) if e.is_boss else Color(0.14, 0.16, 0.20, bar_alpha)
@@ -2503,19 +2726,19 @@ func _draw_world_overlay() -> void:
 				if e.is_boss:
 					var btag := " (TARN)" if e.is_currently_stealthed() else (" [ENTTARNT!]" if e.is_stealthed else "")
 					var bpos := Vector2(sp.x - w * 0.5, sp.y - h - 4.0)
-					_overlay_canvas.draw_string(font, bpos + Vector2(1.0, 1.0), e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.0, 0.0, 0.0, 0.85 * bar_alpha))
-					_overlay_canvas.draw_string(font, bpos, e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, bar_alpha))
+					_overlay_canvas.draw_string(font, bpos + Vector2(1.0, 1.0), e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if mobile else 11, Color(0.0, 0.0, 0.0, 0.85 * bar_alpha))
+					_overlay_canvas.draw_string(font, bpos, e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if mobile else 11, Color(1.0, 0.85, 0.35, bar_alpha))
 				elif e.is_stealthed:
 					var st_txt := "UNSICHTBAR" if e.is_currently_stealthed() else "ENTTARNT!"
 					var st_col := Color(0.62, 0.78, 1.0, 0.72) if e.is_currently_stealthed() else Color(1.0, 0.88, 0.28)
 					var st_pos := Vector2(sp.x - w * 0.5, sp.y - h - 3.0)
-					_overlay_canvas.draw_string(font, st_pos + Vector2(1.0, 1.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.0, 0.0, 0.0, 0.80))
-					_overlay_canvas.draw_string(font, st_pos, st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, st_col)
+					_overlay_canvas.draw_string(font, st_pos + Vector2(1.0, 1.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, Color(0.0, 0.0, 0.0, 0.80))
+					_overlay_canvas.draw_string(font, st_pos, st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, st_col)
 				elif e.is_flying or e.is_mechanical or e.is_ethereal or e.heal_radius > 0.0:
 					var tag_col := Color(0.45, 0.92, 1.0) if e.is_flying else (Color(1.0, 0.65, 0.24) if e.is_mechanical else (Color(0.84, 0.56, 1.0) if e.is_ethereal else Color(0.35, 1.0, 0.50)))
 					var tpos := Vector2(sp.x - w * 0.5, sp.y - h - 3.0)
-					_overlay_canvas.draw_string(font, tpos + Vector2(1.0, 1.0), e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.0, 0.0, 0.0, 0.80))
-					_overlay_canvas.draw_string(font, tpos, e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, tag_col)
+					_overlay_canvas.draw_string(font, tpos + Vector2(1.0, 1.0), e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, Color(0.0, 0.0, 0.0, 0.80))
+					_overlay_canvas.draw_string(font, tpos, e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, tag_col)
 
 	for ft in _float_texts:
 		if cam3d.is_position_behind(ft.world_pos):
@@ -2523,7 +2746,7 @@ func _draw_world_overlay() -> void:
 		var sp := cam3d.unproject_position(ft.world_pos)
 		var alpha := clampf(ft.timer / ft.max_timer, 0.0, 1.0)
 		var col := Color(ft.color.r, ft.color.g, ft.color.b, alpha)
-		var fsize := 15 if ft.big else 12
+		var fsize := (16 if mobile else 15) if ft.big else (13 if mobile else 12)
 		_overlay_canvas.draw_string(font, sp + Vector2(-24, 1), ft.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0, 0, 0, alpha * 0.85))
 		_overlay_canvas.draw_string(font, sp + Vector2(-25, 0), ft.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
 
