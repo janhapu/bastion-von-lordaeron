@@ -1,0 +1,6 @@
+.godot/
+export/
+playtest_out/
+.DS_Store
+*.log
+*.tmp
