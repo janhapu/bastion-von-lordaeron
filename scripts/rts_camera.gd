@@ -109,7 +109,7 @@ func _recompute_overview() -> void:
 		var zoom_v := eff_h * 1.15
 		var zoom_h := (eff_w * 0.86) / aspect
 		_overview_zoom = clampf(maxf(zoom_v, zoom_h), 38.0, 115.0)
-		_play_zoom = clampf(_overview_zoom * 0.65, 28.0, 48.0)
+		_play_zoom = clampf(_overview_zoom * 0.84, 34.0, 62.0)
 	elif mode == "landscape":
 		_overview_pos = Vector3(_map_w * 0.5, 0.0, _map_h * 0.5 + _map_h * 0.05)
 		var zoom_v := eff_h * 1.24

@@ -289,19 +289,31 @@ func _populate_wave_intel_panel(intel: Dictionary, status_tag: String) -> void:
 	if not _wave_intel_title or not _wave_intel_rows:
 		return
 	var has_boss := bool(intel.get("has_boss", false))
-	_wave_intel_title.text = "WELLE %d/%d: %s  |  %s" % [
-		int(intel.get("wave_num", 1)), int(intel.get("total_waves", 1)), intel.get("title", ""), status_tag
-	]
+	var mobile := _is_mobile_mode()
+	if mobile:
+		_wave_intel_title.text = "W%d/%d: %s (%s)" % [
+			int(intel.get("wave_num", 1)), int(intel.get("total_waves", 1)), intel.get("title", ""), status_tag
+		]
+	else:
+		_wave_intel_title.text = "WELLE %d/%d: %s  |  %s" % [
+			int(intel.get("wave_num", 1)), int(intel.get("total_waves", 1)), intel.get("title", ""), status_tag
+		]
+	_wave_intel_title.add_theme_font_size_override("font_size", 13 if mobile else 15)
 	_wave_intel_title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.28) if has_boss else Color(1.0, 0.88, 0.34))
 	for c in _wave_intel_rows.get_children():
 		c.queue_free()
 	for u in intel.get("units", []):
 		var lbl := Label.new()
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 12)
-		lbl.text = "%dx %s [%s]  |  LP: %d  |  Ruest: %.1f  |  Tempo: %.1f  |  Beute: %dg  |  %s" % [
-			int(u["count"]), u["name"], u["class_tag"], int(u["hp"]), float(u["armor"]), float(u["speed"]), int(u["bounty"]), u["trait"]
-		]
+		lbl.add_theme_font_size_override("font_size", 11 if mobile else 12)
+		if mobile:
+			lbl.text = "%dx %s [%s] | LP %d | R %.0f | %dg" % [
+				int(u["count"]), u["name"], u["class_tag"], int(u["hp"]), float(u["armor"]), int(u["bounty"])
+			]
+		else:
+			lbl.text = "%dx %s [%s]  |  LP: %d  |  Ruest: %.1f  |  Tempo: %.1f  |  Beute: %dg  |  %s" % [
+				int(u["count"]), u["name"], u["class_tag"], int(u["hp"]), float(u["armor"]), float(u["speed"]), int(u["bounty"]), u["trait"]
+			]
 		var col := Color(0.95, 0.92, 0.82)
 		if bool(u["is_boss"]):
 			col = Color(1.0, 0.45, 0.32)
@@ -447,7 +459,7 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 		_btn_wave.text = ("Welle (%ds)" % int(ceil(countdown))) if mobile else ("Welle (%ds | +15g)" % int(ceil(countdown)))
 		_btn_wave.disabled = false
 	else:
-		_btn_wave.text = ("Welle %d ▶" % (wave_idx + 1)) if mobile else ("Welle %d starten" % (wave_idx + 1))
+		_btn_wave.text = ("Welle %d >" % (wave_idx + 1)) if mobile else ("Welle %d starten" % (wave_idx + 1))
 		_btn_wave.disabled = false
 
 	var sp_int := int(round(speed_mult))
@@ -711,6 +723,7 @@ func _build_ui() -> void:
 	_zoom_panel = PanelContainer.new()
 	_zoom_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.88), Color(0.68, 0.54, 0.24, 0.88), 1))
 	_zoom_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_zoom_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_zoom_panel.offset_left = -335
 	_zoom_panel.offset_top = 60
 	_zoom_panel.offset_right = -10
@@ -786,6 +799,7 @@ func _build_ui() -> void:
 	_banner_label = Label.new()
 	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_banner_label.add_theme_font_size_override("font_size", 15)
 	_banner_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
 	_banner_panel.add_child(_banner_label)
@@ -806,6 +820,7 @@ func _build_ui() -> void:
 	_wave_intel_panel.add_child(wv)
 	_wave_intel_title = Label.new()
 	_wave_intel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_intel_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wave_intel_title.add_theme_font_size_override("font_size", 15)
 	wv.add_child(_wave_intel_title)
 	_wave_intel_rows = VBoxContainer.new()
@@ -2352,11 +2367,12 @@ func _apply_responsive_layout() -> void:
 		_mission_row.offset_left = 6 if (portrait or m_land) else 10
 		_mission_row.offset_top = 92 if portrait else (48 if m_land else 60)
 		_mission_row.offset_bottom = 122 if portrait else (76 if m_land else 96)
-		_mission_row.offset_right = -176 if portrait else (-210 if m_land else -345)
+		_mission_row.offset_right = -202 if portrait else (-210 if m_land else -345)
 	if _zoom_panel:
+		_zoom_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_zoom_panel.offset_top = 90 if portrait else (48 if m_land else 60)
 		_zoom_panel.offset_bottom = 124 if portrait else (78 if m_land else 98)
-		_zoom_panel.offset_left = -170 if portrait else (-202 if m_land else -335)
+		_zoom_panel.offset_left = -196 if portrait else (-202 if m_land else -335)
 		_zoom_panel.offset_right = -6 if (portrait or m_land) else -10
 	if _zoom_lbl:
 		_zoom_lbl.visible = not (portrait or m_land)
@@ -2401,14 +2417,14 @@ func _apply_responsive_layout() -> void:
 	if _banner_panel:
 		_banner_panel.offset_left = -hw_banner
 		_banner_panel.offset_right = hw_banner
-		_banner_panel.offset_top = 128 if portrait else (80 if m_land else 102)
-		_banner_panel.offset_bottom = 164 if portrait else (114 if m_land else 138)
+		_banner_panel.offset_top = 132 if portrait else (80 if m_land else 102)
+		_banner_panel.offset_bottom = 168 if portrait else (114 if m_land else 138)
 	var hw_intel := minf(350.0 if not m_land else 520.0, vp.x * 0.5 - 8.0)
 	if _wave_intel_panel:
 		_wave_intel_panel.offset_left = -hw_intel
 		_wave_intel_panel.offset_right = hw_intel
-		_wave_intel_panel.offset_top = 128 if portrait else (80 if m_land else 102)
-		_wave_intel_panel.offset_bottom = 172 if portrait else (120 if m_land else 148)
+		_wave_intel_panel.offset_top = 132 if portrait else (80 if m_land else 102)
+		_wave_intel_panel.offset_bottom = 176 if portrait else (120 if m_land else 148)
 
 	_clamp_center_panel(_help_panel, 315.0, -230.0 if portrait else -195.0, 230.0 if portrait else 165.0)
 	_clamp_center_panel(_bank_modal, 350.0, -290.0, 240.0 if portrait else 195.0)
@@ -2586,6 +2602,13 @@ func _refresh_inspector_and_command_card() -> void:
 
 		_cmd_title.text = "TURMBAU" if is_ml else "TURMBAU (5 KLARE PFADE)"
 		_cmd_hint.text = "[1-5] waehlen, Klick = Bauen"
+		var mp_tags := {
+			"scout": "Allrounder -> Wachturm",
+			"gryphon": "Luftabwehr -> Flak",
+			"cannon": "Splash (+35% Mech)",
+			"arcane": "[DETEKTOR] Magie",
+			"sanctum": "[DETEKTOR] +14% Tempo",
+		}
 		for i in range(TowerData.BASE_BUILD_ORDER.size()):
 			var tid := TowerData.BASE_BUILD_ORDER[i]
 			var tdef := TowerData.get_def(tid)
@@ -2595,7 +2618,7 @@ func _refresh_inspector_and_command_card() -> void:
 			if is_ml:
 				b.text = "%s\n%dg" % [tdef["name"], cost]
 			elif is_mp:
-				b.text = "%s (%dg)\n%s" % [tdef["name"], cost, tdef["short_tag"]]
+				b.text = "%s (%dg)\n%s" % [tdef["name"], cost, mp_tags.get(tid, tdef["short_tag"])]
 			else:
 				b.text = "[%s] %s (%dg)\n%s" % [tdef["hotkey"], tdef["name"], cost, tdef["short_tag"]]
 			b.disabled = _gold_cache < cost
@@ -2643,7 +2666,7 @@ func _refresh_inspector_and_command_card() -> void:
 			_cmd_hint.visible = false
 		for b in _cmd_buttons:
 			b.custom_minimum_size = Vector2(0, 50)
-			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_font_size_override("font_size", 12)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	elif is_ml:
 		if _bottom_box:
