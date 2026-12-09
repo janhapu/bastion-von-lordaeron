@@ -97,7 +97,7 @@ func _run_full_campaign_audit() -> void:
 	var phantom_ignored := (guard_alone_dmg == 0.0 and is_instance_valid(test_phantom) and test_phantom.is_currently_stealthed())
 
 	# Now place Sanctum (DETEKTOR-AURA 10m) near phantom & guard
-	_game.build_tower("sanctum", s_tile)
+	_game.build_tower("sanctum", s_tile, true)
 	var sanctum_tower: Tower = _game.towers_by_tile[s_tile]
 	sanctum_tower.global_position = test_phantom.global_position + Vector3(2.5, 0.36, 4.0)
 
@@ -300,55 +300,56 @@ func _rank_build_tiles() -> Array[Vector2i]:
 
 func _roles_for_level(lvl_idx: int) -> Array:
 	match lvl_idx:
-		0: # L1: Meadow 8W + Boss
+		0: # L1: Meadow 8W + Boss (Scout + Cannon unlocked)
 			return [
 				["scout", "guard", "marksman"],
 				["cannon", "siege"],
-				["arcane", "storm"],
 				["scout", "guard", "ranger"],
-				["sanctum", "war_banner"],
+				["cannon", "dragonfire"],
+				["scout", "guard", "marksman"],
 			]
-		1: # L2: Elven Air 9W + Boss
+		1: # L2: Elven Air 9W + Boss (Scout + Cannon + Skyguard unlocked)
 			return [
 				["skyguard", "flak_battery"],
 				["skyguard", "flak_battery"],
-				["arcane", "banisher"],
 				["scout", "guard", "marksman"],
 				["cannon", "siege"],
-				["sanctum", "war_banner"],
+				["skyguard", "flak_battery"],
+				["scout", "guard", "ranger"],
 			]
-		2: # L3: Dwarven Mechs 9W + Mech-Boss
+		2: # L3: Dwarven Mechs + Shield + Mech-Boss (Arcane + Frost unlocked)
 			return [
 				["arcane", "storm"],
+				["frost_obelisk", "glacier_citadel"],
 				["cannon", "siege"],
 				["skyguard", "flak_battery"],
 				["arcane", "storm"],
 				["cannon", "siege"],
-				["sanctum", "war_banner"],
 			]
-		3: # L4: Swamp Stealth + Tarn-Boss 10W (needs Detector early!)
+		3: # L4: Swamp Stealth + Necromancer + Tarn-Boss 10W (Sanctum unlocked!)
 			return [
 				["arcane", "banisher"],
 				["sanctum", "war_banner"],
 				["cannon", "dragonfire"],
+				["frost_obelisk", "glacier_citadel"],
 				["arcane", "storm"],
 				["skyguard", "flak_battery"],
 				["arcane", "banisher"],
 				["scout", "guard", "marksman"],
 			]
-		4: # L5: Coast Zeppelins + Stealth + Bank 10W (cover W/E gates + runes)
+		4: # L5: Coast Zeppelins + Splitter + Shield + Gold-Vault 10W
 			return [
 				["scout", "guard", "marksman"],
 				["skyguard", "flak_battery"],
 				["arcane", "banisher"],
 				["skyguard", "flak_battery"],
 				["sanctum", "war_banner"],
-				["arcane", "storm"],
+				["frost_obelisk", "glacier_citadel"],
 				["cannon", "dragonfire"],
+				["sanctum", "gold_vault"],
+				["arcane", "storm"],
 				["scout", "guard", "ranger"],
-				["skyguard", "flak_battery"],
 				["cannon", "siege"],
-				["arcane", "banisher"],
 				["scout", "guard", "marksman"],
 			]
 		13: # L14: Hyjal 0 Air Leaks -> Skyguard + Sanctum + Arcane right away!

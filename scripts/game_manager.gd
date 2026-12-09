@@ -425,6 +425,8 @@ func load_level(idx: int, diff_idx: int = -1, menu_preview_mode: bool = false) -
 
 	_apply_biome_environment(level_def["biome"])
 	map_builder.build_map(level_def)
+	var p1_plan := get_wave_portal_plan(0)
+	map_builder.set_active_portals(p1_plan["active"])
 
 	var map_w := float(map_builder.grid_w) * MapBuilder.TILE_SIZE
 	var map_h := float(map_builder.grid_h) * MapBuilder.TILE_SIZE
@@ -436,7 +438,16 @@ func load_level(idx: int, diff_idx: int = -1, menu_preview_mode: bool = false) -
 	hud.hide_end_screen()
 	hud.set_main_menu_visible(menu_preview_mode)
 	if not menu_preview_mode:
-		hud.show_wave_announcement(get_wave_intel(0), "LEVEL %d (%s) - VORSCHAU WELLE 1" % [int(level_def["id"]), ddef["name"]], 6.5)
+		var lvl_num := int(level_def["id"])
+		var unlock_note := ""
+		if not unlock_all_levels:
+			if lvl_num == 2:
+				unlock_note = " | +NEU: Greifen-Flak"
+			elif lvl_num == 3:
+				unlock_note = " | +NEU: Arkan & Frost"
+			elif lvl_num == 4:
+				unlock_note = " | +NEU: Schrein"
+		hud.show_wave_announcement(get_wave_intel(0), "LEVEL %d (%s)%s - VORSCHAU W1" % [lvl_num, ddef["name"], unlock_note], 6.5)
 	_refresh_hud()
 
 
@@ -461,11 +472,11 @@ func _process(delta: float) -> void:
 			_spawn_timer -= delta
 			while _spawn_timer <= 0.0 and not _spawn_queue.is_empty():
 				var item: Dictionary = _spawn_queue.pop_front()
-				var p_idx := _spawn_round_robin % maxi(1, map_builder.get_path_count())
+				var p_idx: int = int(item.get("portal", _spawn_round_robin % maxi(1, map_builder.get_path_count())))
 				_spawn_round_robin += 1
 				_spawn_enemy(item["type"], float(item["hp_mult"]), p_idx, 0.0)
 				if not _spawn_queue.is_empty():
-					_spawn_timer += float(_spawn_queue[0]["interval"])
+					_spawn_timer += float(_spawn_queue[0]["interval"]) + float(_spawn_queue[0].get("extra_delay", 0.0))
 		elif enemies_node.get_child_count() == 0:
 			_on_wave_cleared()
 	elif auto_wave_enabled and current_wave_idx > 0 and current_wave_idx < _get_total_waves():
@@ -506,6 +517,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					enter_build_mode(TowerData.BASE_BUILD_ORDER[3])
 				KEY_5:
 					enter_build_mode(TowerData.BASE_BUILD_ORDER[4])
+				KEY_6:
+					enter_build_mode(TowerData.BASE_BUILD_ORDER[5])
 				KEY_Q:
 					_trigger_evolution_hotkey(0)
 				KEY_W:
@@ -600,6 +613,10 @@ static func get_mutator_info(mid: String) -> Dictionary:
 	return MUTATORS.get(mid, {})
 
 
+func is_tower_unlocked_for_level(tower_id: String) -> bool:
+	return unlock_all_levels or int(level_def.get("id", 1)) >= TowerData.get_unlock_level(tower_id)
+
+
 func get_build_cost(tower_id: String) -> int:
 	var cost := int(TowerData.get_def(tower_id)["direct_cost"])
 	if active_mutator == "shadow_fog" and (tower_id == "arcane" or tower_id == "sanctum"):
@@ -629,6 +646,10 @@ func show_build_preview(tower_id: String, tile: Vector2i) -> void:
 
 
 func enter_build_mode(tower_id: String) -> void:
+	if not is_tower_unlocked_for_level(tower_id):
+		var tdef := TowerData.get_def(tower_id)
+		hud.show_banner("%s wird ab Level %d freigeschaltet! (oder 'Alle Level frei')" % [tdef["name"], TowerData.get_unlock_level(tower_id)], 2.4)
+		return
 	if active_build_id == tower_id:
 		cancel_modes()
 		return
@@ -672,7 +693,9 @@ func cancel_modes() -> void:
 	_refresh_hud()
 
 
-func build_tower(tower_id: String, tile: Vector2i) -> bool:
+func build_tower(tower_id: String, tile: Vector2i, bypass_unlock: bool = false) -> bool:
+	if not bypass_unlock and not is_tower_unlocked_for_level(tower_id):
+		return false
 	if not map_builder.is_buildable(tile) or towers_by_tile.has(tile):
 		return false
 	var def := TowerData.get_def(tower_id)
@@ -830,6 +853,58 @@ func _on_cycle_target_mode() -> void:
 		_refresh_hud()
 
 
+func get_wave_portal_plan(wave_zero_idx: int) -> Dictionary:
+	var p_cnt := maxi(1, map_builder.get_path_count())
+	if p_cnt <= 1:
+		return {"active": [0], "mode": "single", "label": ""}
+	var waves: Array = level_def.get("waves", [])
+	var idx := clampi(wave_zero_idx, 0, maxi(0, waves.size() - 1))
+	var has_boss := false
+	if idx < waves.size():
+		for grp in waves[idx]["groups"]:
+			if bool(WaveData.get_enemy_def(str(grp["type"]))["is_boss"]):
+				has_boss = true
+				break
+	var is_last := not waves.is_empty() and idx >= waves.size() - 1
+	if is_last or (has_boss and idx >= 4):
+		var all_p: Array[int] = []
+		for i in range(p_cnt):
+			all_p.append(i)
+		return {"active": all_p, "mode": "all", "label": "ALLE %d TORE!" % p_cnt}
+
+	var slot := idx % 5
+	match slot:
+		0:
+			var pA := idx % p_cnt
+			if p_cnt >= 5:
+				var pB := (pA + 1) % p_cnt
+				return {"active": [pA, pB], "mode": "group_split", "label": "Tore %d & %d" % [pA + 1, pB + 1]}
+			return {"active": [pA], "mode": "single", "label": "Nur Tor %d" % (pA + 1)}
+		1:
+			var pA := idx % p_cnt
+			return {"active": [pA], "mode": "single", "label": "Nur Tor %d (Wechsel!)" % (pA + 1)}
+		2:
+			var pA := idx % p_cnt
+			var pB := (pA + 1) % p_cnt
+			return {"active": [pA, pB], "mode": "staggered", "label": "Tor %d -> dann Tor %d (gestaffelt)" % [pA + 1, pB + 1]}
+		3:
+			var act: Array[int] = []
+			var take := mini(p_cnt, 3 if p_cnt >= 4 else 2)
+			var nums := PackedStringArray()
+			for k in range(take):
+				var pi := (idx + k) % p_cnt
+				act.append(pi)
+				nums.append("%d" % (pi + 1))
+			return {"active": act, "mode": "group_split", "label": "Flanken: Tore %s" % " & ".join(nums)}
+		4:
+			var pA := (idx + 1) % p_cnt
+			if p_cnt >= 4:
+				var pB := (pA + 2) % p_cnt
+				return {"active": [pA, pB], "mode": "staggered", "label": "Ueberraschung: Tor %d -> %d!" % [pA + 1, pB + 1]}
+			return {"active": [pA], "mode": "single", "label": "Ueberraschung: Tor %d!" % (pA + 1)}
+	return {"active": [0], "mode": "single", "label": "Nur Tor 1"}
+
+
 func call_next_wave() -> void:
 	if game_over or in_main_menu or current_wave_idx >= _get_total_waves():
 		return
@@ -841,22 +916,48 @@ func call_next_wave() -> void:
 
 	var waves: Array = level_def["waves"]
 	var wdef: Dictionary = waves[current_wave_idx]
+	var plan := get_wave_portal_plan(current_wave_idx)
+	var act_portals: Array = plan["active"]
+	var p_mode: String = str(plan["mode"])
+	map_builder.set_active_portals(act_portals)
 	current_wave_idx += 1
 	wave_active = true
 	wave_countdown = 0.0
 
 	var has_boss := false
-	for grp in wdef["groups"]:
+	var raw_items: Array[Dictionary] = []
+	var groups: Array = wdef["groups"]
+	for g_idx in range(groups.size()):
+		var grp: Dictionary = groups[g_idx]
 		var gtype: String = grp["type"]
 		if bool(WaveData.get_enemy_def(gtype)["is_boss"]):
 			has_boss = true
 		var count := int(grp["count"])
 		for i in range(count):
-			_spawn_queue.append({
+			var assigned_p: int = int(act_portals[0])
+			if p_mode == "group_split" and act_portals.size() > 1:
+				assigned_p = int(act_portals[g_idx % act_portals.size()]) if groups.size() > 1 else int(act_portals[i % act_portals.size()])
+			elif p_mode == "all" and act_portals.size() > 1:
+				assigned_p = int(act_portals[(raw_items.size()) % act_portals.size()])
+			raw_items.append({
 				"type": gtype,
 				"interval": float(grp["interval"]),
 				"hp_mult": float(wdef["hp_mult"]),
+				"portal": assigned_p,
+				"extra_delay": 0.0,
 			})
+
+	if p_mode == "staggered" and act_portals.size() >= 2 and raw_items.size() >= 2:
+		var split_idx := raw_items.size() / 2
+		var p_first: int = int(act_portals[0])
+		var p_second: int = int(act_portals[1])
+		for ri in range(raw_items.size()):
+			raw_items[ri]["portal"] = p_first if ri < split_idx else p_second
+		raw_items[split_idx]["extra_delay"] = 2.4
+
+	for ri in raw_items:
+		_spawn_queue.append(ri)
+
 	if not _spawn_queue.is_empty():
 		_spawn_timer = 0.15
 
@@ -878,6 +979,20 @@ func _spawn_enemy(enemy_type: String, hp_mult: float, p_idx: int, start_dist: fl
 	e.died.connect(_on_enemy_died)
 	e.leaked.connect(_on_enemy_leaked)
 	e.healed_pulse.connect(func(pos: Vector3, rad: float): proj_manager.spawn_heal_vfx(pos, rad))
+	e.summoned_units.connect(_on_enemy_summoned)
+
+
+func _on_enemy_summoned(summoner: Enemy, unit_type: String, cnt: int) -> void:
+	if not is_instance_valid(summoner) or summoner.is_dead:
+		return
+	var w_idx := clampi(current_wave_idx - 1, 0, maxi(0, (level_def.get("waves", []) as Array).size() - 1))
+	var waves: Array = level_def.get("waves", [])
+	var hp_mult := float(waves[w_idx]["hp_mult"]) * 0.72 if w_idx < waves.size() else 1.0
+	for k in range(cnt):
+		var sd := maxf(0.0, summoner.path_distance - 0.8 - float(k) * 0.85)
+		_spawn_enemy(unit_type, hp_mult, summoner.path_idx, sd)
+	proj_manager.spawn_heal_vfx(summoner.global_position + Vector3(0.0, 0.5, 0.0), 2.5)
+	hud.add_floating_text(summoner.global_position + Vector3(0.0, 3.0, 0.0), "BESCHWOERUNG!", Color(0.80, 0.48, 1.0), true)
 
 
 func _on_enemy_died(e: Enemy, killer: Node) -> void:
@@ -984,6 +1099,8 @@ func _on_wave_cleared() -> void:
 		audio_mgr.play("wave_clear", -6.0)
 		if auto_wave_enabled:
 			wave_countdown = 10.0
+		var next_plan := get_wave_portal_plan(current_wave_idx)
+		map_builder.set_active_portals(next_plan["active"])
 		hud.show_wave_announcement(get_wave_intel(current_wave_idx), "NAECHSTE WELLE (VORSCHAU)", 6.0)
 	_refresh_hud()
 
@@ -1555,12 +1672,15 @@ func get_wave_intel(wave_zero_idx: int) -> Dictionary:
 			"is_stealthed": bool(ed.get("is_stealthed", false)),
 			"trait": WaveData.get_enemy_trait(eid),
 		})
+	var p_plan := get_wave_portal_plan(idx)
 	return {
 		"wave_num": idx + 1,
 		"total_waves": waves.size(),
 		"title": wdef["title"],
 		"has_boss": has_boss,
 		"units": units,
+		"portal_label": str(p_plan.get("label", "")),
+		"active_portals": p_plan.get("active", [0]),
 	}
 
 

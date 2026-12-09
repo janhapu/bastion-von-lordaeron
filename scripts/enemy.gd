@@ -6,6 +6,7 @@ static var mutator_reveal_mult := 1.0
 signal died(enemy: Enemy, killer_tower: Node)
 signal leaked(enemy: Enemy)
 signal healed_pulse(world_pos: Vector3, radius: float)
+signal summoned_units(enemy: Enemy, unit_type: String, count: int)
 
 var enemy_id := "goblin"
 var display_name := "Goblin-Späher"
@@ -28,6 +29,16 @@ var heal_amount := 0.0
 var heal_interval := 0.0
 var drops_on_death := ""
 var drops_count := 0
+var max_shield := 0.0
+var shield_hp := 0.0
+var shield_regen_delay := 3.6
+var shield_regen_rate := 0.0
+var _shield_delay_timer := 0.0
+var _shield_mesh: MeshInstance3D
+var summon_type := ""
+var summon_count := 0
+var summon_interval := 0.0
+var _summon_cd := 3.2
 
 var path_distance := 0.0
 var is_dead := false
@@ -95,6 +106,15 @@ func setup(e_id: String, hp_mult: float, map_ref: MapBuilder, p_idx: int = 0, st
 	heal_interval = float(def["heal_interval"])
 	drops_on_death = def["drops_on_death"]
 	drops_count = int(def["drops_count"])
+	var shield_ratio := float(def.get("shield_ratio", 0.0))
+	max_shield = max_hp * shield_ratio
+	shield_hp = max_shield
+	shield_regen_delay = float(def.get("shield_regen_delay", 3.6))
+	shield_regen_rate = float(def.get("shield_regen_rate", 0.0))
+	summon_type = str(def.get("summon_type", ""))
+	summon_count = int(def.get("summon_count", 0))
+	summon_interval = float(def.get("summon_interval", 0.0))
+	_summon_cd = summon_interval * 0.65 if summon_interval > 0.0 else 3.2
 	_base_tint = def["tint"]
 	_y_offset = float(def["y_offset"])
 
@@ -179,6 +199,25 @@ func setup(e_id: String, hp_mult: float, map_ref: MapBuilder, p_idx: int = 0, st
 		_reveal_ring.material_override = rmat
 		_reveal_ring.visible = false
 		add_child(_reveal_ring)
+
+	if max_shield > 0.0:
+		_shield_mesh = MeshInstance3D.new()
+		var smesh := SphereMesh.new()
+		smesh.radius = 1.18 * sc
+		smesh.height = 2.25 * sc
+		smesh.radial_segments = 16
+		smesh.rings = 10
+		_shield_mesh.mesh = smesh
+		_shield_mesh.position.y = _y_offset + 0.45 * sc
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color(0.28, 0.82, 1.0, 0.24)
+		sm.emission_enabled = true
+		sm.emission = Color(0.22, 0.78, 1.0)
+		sm.emission_energy_multiplier = 0.85
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shield_mesh.material_override = sm
+		add_child(_shield_mesh)
 
 	_update_visual_tint()
 	_update_path_transform(0.0)
@@ -265,12 +304,28 @@ func _process(delta: float) -> void:
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 
+	# Shield regeneration after delay without damage
+	if max_shield > 0.0:
+		if _shield_delay_timer > 0.0:
+			_shield_delay_timer = maxf(0.0, _shield_delay_timer - delta)
+		elif shield_hp < max_shield and shield_regen_rate > 0.0:
+			shield_hp = minf(max_shield, shield_hp + max_shield * shield_regen_rate * delta)
+		if _shield_mesh:
+			_shield_mesh.visible = shield_hp > 0.5
+
 	# Healer Shaman aura pulse
 	if heal_radius > 0.0 and stun_timer <= 0.0:
 		_heal_cd -= delta
 		if _heal_cd <= 0.0:
 			_heal_cd = heal_interval
 			_perform_heal_pulse()
+
+	# Necromancer summoner pulse
+	if summon_type != "" and summon_count > 0 and stun_timer <= 0.0:
+		_summon_cd -= delta
+		if _summon_cd <= 0.0:
+			_summon_cd = summon_interval
+			summoned_units.emit(self, summon_type, summon_count)
 
 	# Custom Blender part animations
 	if _wing_l and _wing_r:
@@ -393,17 +448,39 @@ func take_damage(raw_dmg: float, armor_pierce: float, source_tower: Node, class_
 	var eff_armor := cur_armor * (1.0 - clampf(armor_pierce, 0.0, 1.0))
 	var armor_mult := 100.0 / (100.0 + eff_armor * 14.0)
 	var final_dmg := raw_dmg * class_mult * armor_mult * (1.0 + brittle_bonus)
-	hp -= final_dmg
 	if not is_dot:
 		_hit_flash_timer = 0.09
+	if max_shield > 0.0:
+		_shield_delay_timer = shield_regen_delay
+	var dealt := final_dmg
+	if shield_hp > 0.0:
+		var shield_mult := 1.6 if armor_pierce >= 0.8 else 1.0
+		var sdmg := final_dmg * shield_mult
+		if sdmg <= shield_hp:
+			shield_hp -= sdmg
+			if _shield_mesh:
+				_shield_mesh.visible = shield_hp > 0.5
+			if is_instance_valid(source_tower) and source_tower.has_method("record_damage"):
+				source_tower.record_damage(sdmg)
+			return sdmg
+		var absorbed := shield_hp
+		var rem_ratio := clampf(1.0 - (shield_hp / maxf(0.01, sdmg)), 0.0, 1.0)
+		shield_hp = 0.0
+		if _shield_mesh:
+			_shield_mesh.visible = false
+		var hp_dmg := final_dmg * rem_ratio
+		hp -= hp_dmg
+		dealt = absorbed + hp_dmg
+	else:
+		hp -= final_dmg
 	if is_instance_valid(source_tower) and source_tower.has_method("record_damage"):
-		source_tower.record_damage(final_dmg)
+		source_tower.record_damage(dealt)
 	if hp <= 0.0:
 		hp = 0.0
 		is_dead = true
 		died.emit(self, source_tower)
 		queue_free()
-	return final_dmg
+	return dealt
 
 
 func get_center_world() -> Vector3:

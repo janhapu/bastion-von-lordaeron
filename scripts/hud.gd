@@ -174,7 +174,7 @@ var _map_panel: PanelContainer
 var _insp_panel: PanelContainer
 var _cmd_panel: PanelContainer
 var _help_rune_row: BoxContainer
-var _tree_cols_box: BoxContainer
+var _tree_cols_boxes: Array[BoxContainer] = []
 var _bank_amt_row: BoxContainer
 var _end_btn_row: BoxContainer
 
@@ -185,13 +185,16 @@ var _menu_title_lbl: Label
 var _menu_prof_box: BoxContainer
 var _menu_prof_controls: BoxContainer
 var _menu_prof_row1: HBoxContainer
+var _menu_prof_sel_lbl: Label
 var _menu_prof_row2: HBoxContainer
 var _menu_body_box: BoxContainer
 var _menu_nav_panel: PanelContainer
 var _menu_nav_box: BoxContainer
 var _menu_nav_spacer: Control
+var _menu_diff_hdr_lbl: Label
 var _menu_diff_grid: GridContainer
 var _menu_lvl_hdr_box: BoxContainer
+var _menu_lvl_hdr_lbl: Label
 var _menu_lvl_grid: GridContainer
 var _menu_lex_grid: GridContainer
 var _menu_vol_box: BoxContainer
@@ -302,6 +305,15 @@ func _populate_wave_intel_panel(intel: Dictionary, status_tag: String) -> void:
 	_wave_intel_title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.28) if has_boss else Color(1.0, 0.88, 0.34))
 	for c in _wave_intel_rows.get_children():
 		c.queue_free()
+	var p_label := str(intel.get("portal_label", ""))
+	if p_label != "":
+		var plbl := Label.new()
+		plbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		plbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plbl.add_theme_font_size_override("font_size", 11 if mobile else 12)
+		plbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.30))
+		plbl.text = "Tore: %s" % p_label
+		_wave_intel_rows.add_child(plbl)
 	for u in intel.get("units", []):
 		var lbl := Label.new()
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1070,11 +1082,11 @@ func _build_main_menu() -> void:
 	_menu_prof_row1.add_theme_constant_override("separation", 6)
 	_menu_prof_controls.add_child(_menu_prof_row1)
 
-	var prof_sel_lbl := Label.new()
-	prof_sel_lbl.text = "Profil:"
-	prof_sel_lbl.add_theme_font_size_override("font_size", 12)
-	prof_sel_lbl.add_theme_color_override("font_color", Color(0.75, 0.84, 0.96))
-	_menu_prof_row1.add_child(prof_sel_lbl)
+	_menu_prof_sel_lbl = Label.new()
+	_menu_prof_sel_lbl.text = "Profil:"
+	_menu_prof_sel_lbl.add_theme_font_size_override("font_size", 12)
+	_menu_prof_sel_lbl.add_theme_color_override("font_color", Color(0.75, 0.84, 0.96))
+	_menu_prof_row1.add_child(_menu_prof_sel_lbl)
 
 	_menu_profile_opt = OptionButton.new()
 	_menu_profile_opt.custom_minimum_size = Vector2(165, 32)
@@ -1172,11 +1184,11 @@ func _build_main_menu() -> void:
 	content_holder.add_child(page_camp)
 	_menu_pages.append(page_camp)
 
-	var diff_lbl := Label.new()
-	diff_lbl.text = "1. SCHWIERIGKEITSGRAD WAEHLEN:"
-	diff_lbl.add_theme_font_size_override("font_size", 14)
-	diff_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.34))
-	page_camp.add_child(diff_lbl)
+	_menu_diff_hdr_lbl = Label.new()
+	_menu_diff_hdr_lbl.text = "1. SCHWIERIGKEITSGRAD WAEHLEN:"
+	_menu_diff_hdr_lbl.add_theme_font_size_override("font_size", 14)
+	_menu_diff_hdr_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.34))
+	page_camp.add_child(_menu_diff_hdr_lbl)
 
 	_menu_diff_grid = GridContainer.new()
 	_menu_diff_grid.columns = DifficultyData.get_count()
@@ -1189,7 +1201,8 @@ func _build_main_menu() -> void:
 		var db := Button.new()
 		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		db.custom_minimum_size = Vector2(0, 42)
-		db.clip_text = true
+		db.clip_text = false
+		db.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		db.text = "%s (%s)" % [dd["name"], dd["subtitle"]]
 		db.add_theme_font_size_override("font_size", 12)
 		var idx := i
@@ -1208,13 +1221,13 @@ func _build_main_menu() -> void:
 	_menu_lvl_hdr_box.add_theme_constant_override("separation", 8)
 	page_camp.add_child(_menu_lvl_hdr_box)
 
-	var lvl_lbl := Label.new()
-	lvl_lbl.text = "2. KAMPAGNEN-LEVEL WAEHLEN (Siege schalten naechstes Level frei):"
-	lvl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lvl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lvl_lbl.add_theme_font_size_override("font_size", 13)
-	lvl_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.34))
-	_menu_lvl_hdr_box.add_child(lvl_lbl)
+	_menu_lvl_hdr_lbl = Label.new()
+	_menu_lvl_hdr_lbl.text = "2. KAMPAGNEN-LEVEL WAEHLEN (Siege schalten naechstes Level frei):"
+	_menu_lvl_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_lvl_hdr_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_lvl_hdr_lbl.add_theme_font_size_override("font_size", 13)
+	_menu_lvl_hdr_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.34))
+	_menu_lvl_hdr_box.add_child(_menu_lvl_hdr_lbl)
 
 	_menu_unlock_all_btn = Button.new()
 	_menu_unlock_all_btn.text = "Alle Level frei: AUS"
@@ -1243,7 +1256,8 @@ func _build_main_menu() -> void:
 		var lb := Button.new()
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lb.custom_minimum_size = Vector2(0, 68)
-		lb.clip_text = true
+		lb.clip_text = false
+		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		lb.add_theme_font_size_override("font_size", 12)
 		var idx := i
@@ -1280,6 +1294,7 @@ func _build_main_menu() -> void:
 	var lex_info := {
 		"goblin": "Flinker Schwarm. Konter: Waldläufer, Kanone.",
 		"orc": "Gepanzert. Konter: Arkan, Scharfschuetze, Mörser.",
+		"shield_orc": "Regenerierender Schild! Konter: Arkan, Frost, Sturm-EMP.",
 		"skeleton": "Untoter Standard-Infanterist. Konter: Alle.",
 		"ghost": "-48% phys. Schaden! Konter: Runenturm, Arkan, Frost.",
 		"gargoyle": "Fliegt ueber Boden-Kanonen! Konter: Greifen-Flak, Flak-Bastion.",
@@ -1287,6 +1302,8 @@ func _build_main_menu() -> void:
 		"steam_tank": "70% Slow-Resistenz, 9.5 Ruestung! Konter: Sturm-EMP, Mörser.",
 		"shredder": "Schneller Mech-Laeufer. Konter: Sturm-EMP, Flak-Bastion.",
 		"shaman": "Heilt Verbuendete! Konter: Drachenfeuer, Runenturm (Anti-Heil).",
+		"necromancer": "Beschwoert alle 5.5s 2 Skelette! Konter: Sniper, Drachenfeuer.",
+		"splitter_golem": "Zerfaellt bei Tod in 3 flinke Stein-Splitter! Konter: AoE, Blizzard.",
 		"demon": "Schwerer Elite-Daemon (3 Leben). Konter: Scharfschuetze, Sturm.",
 		"boss_lord": "Hoellenfuerst (10 Leben). Konter: Runen-Sproede + Scharfschuetze.",
 		"frost_wyrm": "Fliegender Eis-Boss (10 Leben)! Konter: Greifen-Flak + Kommando-Aura.",
@@ -1294,7 +1311,7 @@ func _build_main_menu() -> void:
 		"phantom_lord": "TARN-BOSS (6 Leben): Unsichtbar & Aether! Konter: Schrein + Runenturm.",
 		"mech_colossus": "MECH-BOSS (6 Leben): 11.5 Ruestung! Konter: Sturm-EMP + Moerser.",
 	}
-	for eid in ["goblin", "orc", "skeleton", "ghost", "phantom", "gargoyle", "zeppelin", "steam_tank", "shredder", "shaman", "demon", "phantom_lord", "mech_colossus", "boss_lord", "frost_wyrm"]:
+	for eid in ["goblin", "orc", "shield_orc", "skeleton", "ghost", "phantom", "gargoyle", "zeppelin", "steam_tank", "shredder", "shaman", "necromancer", "splitter_golem", "demon", "phantom_lord", "mech_colossus", "boss_lord", "frost_wyrm"]:
 		var ed := WaveData.get_enemy_def(eid)
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1323,6 +1340,7 @@ func _build_main_menu() -> void:
 
 	var stitle := Label.new()
 	stitle.text = "SPIEL-EINSTELLUNGEN & STEUERUNG"
+	stitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stitle.add_theme_font_size_override("font_size", 16)
 	stitle.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
 	page_set.add_child(stitle)
@@ -1502,8 +1520,12 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 	var tot_stars := int(profile_state.get("total_stars", 0))
 	var max_lvls := CampaignData.get_level_count()
 	var shown_unlocked := max_lvls if unlock_all else clampi(unlocked_idx + 1, 1, max_lvls)
+	var mobile := _is_mobile_mode()
 	if _menu_profile_label:
-		_menu_profile_label.text = "Spieler: %s  |  Freigeschaltet: %d/%d  |  Sterne: %d/%d" % [pname, shown_unlocked, max_lvls, tot_stars, max_lvls * 3]
+		if mobile:
+			_menu_profile_label.text = "%s  |  %d/%d Lvl  |  %d/%d*" % [pname, shown_unlocked, max_lvls, tot_stars, max_lvls * 3]
+		else:
+			_menu_profile_label.text = "Spieler: %s  |  Freigeschaltet: %d/%d  |  Sterne: %d/%d" % [pname, shown_unlocked, max_lvls, tot_stars, max_lvls * 3]
 	if _menu_profile_opt:
 		var plist: Array = profile_state.get("profiles", [pname])
 		_updating_profile_opt = true
@@ -1528,10 +1550,14 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 		var dd := DifficultyData.get_diff(i)
 		_style_button(_menu_diff_btns[i], dd["accent"], i == _menu_diff_idx)
 	var cur_d := DifficultyData.get_diff(_menu_diff_idx)
-	_menu_diff_info.text = "%s: %s\nWerte: %s" % [cur_d["name"], cur_d["desc"], DifficultyData.format_modifiers(_menu_diff_idx)]
+	if mobile:
+		_menu_diff_info.text = "%s: %s" % [cur_d["name"], DifficultyData.format_modifiers(_menu_diff_idx)]
+	else:
+		_menu_diff_info.text = "%s: %s\nWerte: %s" % [cur_d["name"], cur_d["desc"], DifficultyData.format_modifiers(_menu_diff_idx)]
 
 	for i in range(_menu_level_btns.size()):
 		var ldef := CampaignData.get_level(i)
+		var lvl_id := int(ldef["id"])
 		var stars := int(campaign_stars.get(i, 0))
 		var is_unlocked := unlock_all or i <= unlocked_idx or stars > 0
 		var portals := (ldef["paths"] as Array).size()
@@ -1540,22 +1566,41 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 		var mut_id := str(ldef.get("mutator", ""))
 		var mut_info := GameManager.get_mutator_info(mut_id) if mut_id != "" else {}
 		var info_line: String = str(ldef["classes_hint"])
-		if not mut_info.is_empty():
+		if not mut_info.is_empty() and not mobile:
 			info_line += "  |  Regel: %s" % mut_info["name"]
+		var unlock_hint := ""
+		if not unlock_all:
+			if lvl_id == 2:
+				unlock_hint = " | +NEU: Greifen-Flak"
+			elif lvl_id == 3:
+				unlock_hint = " | +NEU: Arkan & Frost"
+			elif lvl_id == 4:
+				unlock_hint = " | +NEU: Schrein"
 		var b := _menu_level_btns[i]
 		b.disabled = not is_unlocked
 		if is_unlocked:
-			var star_txt := "Sterne: %d/3" % stars if stars > 0 else "Offen"
-			b.text = "Level %d: %s  (%dx%d | %dP | %d %s | %dW | %s)\n%s\nAufgabe: %s" % [
-				int(ldef["id"]), ldef["name"], int(ldef["grid_w"]), int(ldef["grid_h"]), portals, gates, gate_word, (ldef["waves"] as Array).size(),
-				star_txt, info_line, ldef["mission_desc"]
-			]
+			if mobile:
+				var st_tag := "%d/3*" % stars if stars > 0 else "Offen"
+				b.text = "L%d: %s  [%s]\n%dP | %d %s | %dW%s\nZiel: %s" % [
+					lvl_id, ldef["name"], st_tag, portals, gates, gate_word, (ldef["waves"] as Array).size(), unlock_hint, ldef["mission_desc"]
+				]
+			else:
+				var star_txt := "Sterne: %d/3" % stars if stars > 0 else "Offen"
+				b.text = "Level %d: %s  (%dx%d | %dP | %d %s | %dW | %s)\n%s%s\nAufgabe: %s" % [
+					lvl_id, ldef["name"], int(ldef["grid_w"]), int(ldef["grid_h"]), portals, gates, gate_word, (ldef["waves"] as Array).size(),
+					star_txt, info_line, unlock_hint, ldef["mission_desc"]
+				]
 			var accent := Color(0.95, 0.78, 0.28) if stars > 0 else Color(0.45, 0.74, 0.96)
 			_style_button(b, accent, i == _menu_level_idx)
 		else:
-			b.text = "Level %d: %s  (%dx%d | %dP | %d %s | %dW | [GESPERRT])\nErst Level %d gewinnen oder 'Alle Level frei' aktivieren" % [
-				int(ldef["id"]), ldef["name"], int(ldef["grid_w"]), int(ldef["grid_h"]), portals, gates, gate_word, (ldef["waves"] as Array).size(), i
-			]
+			if mobile:
+				b.text = "L%d: %s  [Gesperrt]\n%dP | %d %s | %dW%s — Erst L%d gewinnen" % [
+					lvl_id, ldef["name"], portals, gates, gate_word, (ldef["waves"] as Array).size(), unlock_hint, i
+				]
+			else:
+				b.text = "Level %d: %s  (%dx%d | %dP | %d %s | %dW | [GESPERRT])\nErst Level %d gewinnen oder 'Alle Level frei' aktivieren" % [
+					lvl_id, ldef["name"], int(ldef["grid_w"]), int(ldef["grid_h"]), portals, gates, gate_word, (ldef["waves"] as Array).size(), i
+				]
 			_style_button(b, Color(0.35, 0.38, 0.44), false)
 
 	var sel_l := CampaignData.get_level(_menu_level_idx)
@@ -1995,7 +2040,8 @@ func _populate_stammbaum_contents(container: VBoxContainer) -> void:
 	container.add_child(root_box)
 	var root_lbl := Label.new()
 	root_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root_lbl.text = "KLARER TURMAUSBAU [1-5]: 2 Pfade sind rein linear (1 Ausbau), 3 Pfade bieten genau 2 Spezial-Alternativen [Q/W]."
+	root_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root_lbl.text = "KLARER TURMAUSBAU [1-6]: 6 Pfade (17 Tuerme) — linear oder max. 2 Spezial-Alternativen [Q/W]."
 	root_lbl.add_theme_font_size_override("font_size", 12)
 	root_box.add_child(root_lbl)
 
@@ -2004,7 +2050,7 @@ func _populate_stammbaum_contents(container: VBoxContainer) -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_theme_constant_override("separation", 6)
 	container.add_child(cols)
-	_tree_cols_box = cols
+	_tree_cols_boxes.append(cols)
 
 	for br in TowerData.get_tree_branches():
 		var col_panel := PanelContainer.new()
@@ -2201,28 +2247,32 @@ func _apply_responsive_layout() -> void:
 	if _menu_hdr_box:
 		_menu_hdr_box.vertical = portrait
 	if _menu_title_lbl:
-		_menu_title_lbl.add_theme_font_size_override("font_size", 18 if portrait else (17 if m_land else 24))
+		_menu_title_lbl.text = "BASTION VON LORDAERON" if m_any else "BASTION VON LORDAERON - HAUPTMENUE"
+		_menu_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
+		_menu_title_lbl.add_theme_font_size_override("font_size", 17 if portrait else (17 if m_land else 24))
 	if _menu_sub_lbl:
 		_menu_sub_lbl.visible = not m_any and (not portrait or vp.x >= 600.0)
 	if _btn_menu_resume:
-		_btn_menu_resume.custom_minimum_size = Vector2(0, 40) if portrait else (Vector2(165, 36) if m_land else Vector2(220, 44))
+		_btn_menu_resume.custom_minimum_size = Vector2(0, 38) if portrait else (Vector2(165, 36) if m_land else Vector2(220, 44))
 		_btn_menu_resume.add_theme_font_size_override("font_size", 14 if portrait else (13 if m_land else 14))
 	if _btn_menu_start:
-		_btn_menu_start.custom_minimum_size = Vector2(0, 44) if portrait else (Vector2(185, 36) if m_land else Vector2(210, 44))
+		_btn_menu_start.custom_minimum_size = Vector2(0, 42) if portrait else (Vector2(185, 36) if m_land else Vector2(210, 44))
 		_btn_menu_start.add_theme_font_size_override("font_size", 15 if portrait else (14 if m_land else 15))
 
 	if _menu_prof_box:
 		_menu_prof_box.vertical = portrait
 	if _menu_prof_controls:
 		_menu_prof_controls.vertical = portrait
+	if _menu_prof_sel_lbl:
+		_menu_prof_sel_lbl.visible = not m_any
 	if _menu_profile_label:
 		_menu_profile_label.add_theme_font_size_override("font_size", 12 if m_any else 13)
 	if _menu_profile_opt:
-		_menu_profile_opt.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(120, 30) if m_land else Vector2(165, 32))
+		_menu_profile_opt.custom_minimum_size = Vector2(0, 32) if portrait else (Vector2(120, 30) if m_land else Vector2(165, 32))
 	if _menu_profile_input:
-		_menu_profile_input.custom_minimum_size = Vector2(0, 36) if portrait else (Vector2(120, 30) if m_land else Vector2(180, 32))
+		_menu_profile_input.custom_minimum_size = Vector2(0, 32) if portrait else (Vector2(120, 30) if m_land else Vector2(180, 32))
 	if _menu_btn_prof_new:
-		_menu_btn_prof_new.custom_minimum_size = Vector2(92, 36) if portrait else (Vector2(66, 30) if m_land else Vector2(160, 32))
+		_menu_btn_prof_new.custom_minimum_size = Vector2(88, 32) if portrait else (Vector2(66, 30) if m_land else Vector2(160, 32))
 		_menu_btn_prof_new.text = "Neu +" if m_any else "Profil anlegen / laden"
 
 	if _menu_body_box:
@@ -2244,14 +2294,28 @@ func _apply_responsive_layout() -> void:
 		tb.custom_minimum_size = Vector2(0, 36 if m_any else 40)
 		tb.add_theme_font_size_override("font_size", 12 if portrait else (13 if m_land else 13))
 
+	if _menu_diff_hdr_lbl:
+		_menu_diff_hdr_lbl.text = "1. SCHWIERIGKEIT" if m_any else "1. SCHWIERIGKEITSGRAD WAEHLEN:"
+		_menu_diff_hdr_lbl.add_theme_font_size_override("font_size", 13 if m_any else 14)
 	if _menu_diff_grid:
 		_menu_diff_grid.columns = 2 if portrait else DifficultyData.get_count()
+	for db in _menu_diff_btns:
+		db.custom_minimum_size = Vector2(0, 36 if portrait else (34 if m_land else 42))
+		db.add_theme_font_size_override("font_size", 12)
+	if _menu_diff_info:
+		_menu_diff_info.add_theme_font_size_override("font_size", 11 if m_any else 12)
 	if _menu_lvl_hdr_box:
-		_menu_lvl_hdr_box.vertical = portrait
+		_menu_lvl_hdr_box.vertical = false
+	if _menu_lvl_hdr_lbl:
+		_menu_lvl_hdr_lbl.text = "2. KAMPAGNE" if m_any else "2. KAMPAGNEN-LEVEL WAEHLEN (Siege schalten naechstes Level frei):"
+		_menu_lvl_hdr_lbl.add_theme_font_size_override("font_size", 13)
 	if _menu_unlock_all_btn:
-		_menu_unlock_all_btn.custom_minimum_size = Vector2(0, 34) if portrait else (Vector2(165, 30) if m_land else Vector2(185, 30))
+		_menu_unlock_all_btn.custom_minimum_size = Vector2(138, 30) if portrait else (Vector2(150, 30) if m_land else Vector2(185, 30))
 	if _menu_lvl_grid:
 		_menu_lvl_grid.columns = 1 if portrait else 2
+	for lb in _menu_level_btns:
+		lb.custom_minimum_size = Vector2(0, 68 if portrait else (64 if m_land else 68))
+		lb.add_theme_font_size_override("font_size", 12)
 	if _menu_lex_grid:
 		_menu_lex_grid.columns = 1 if portrait else (2 if m_land else 3)
 	if _menu_vol_box:
@@ -2409,8 +2473,9 @@ func _apply_responsive_layout() -> void:
 	# 3. Modals & Banners responsive clamping
 	if _help_rune_row:
 		_help_rune_row.vertical = portrait
-	if _tree_cols_box:
-		_tree_cols_box.vertical = portrait
+	for tc in _tree_cols_boxes:
+		if is_instance_valid(tc):
+			tc.vertical = portrait
 	if _bank_amt_row:
 		_bank_amt_row.vertical = portrait
 	if _end_btn_row:
@@ -2459,16 +2524,18 @@ func _refresh_inspector_and_command_card() -> void:
 	var ui_mode := _get_ui_mode()
 	var desktop_p := (ui_mode == "desktop") and _is_portrait_mode()
 	var eff_mode := "mobile_portrait" if desktop_p else ui_mode
+	var lvl_id := int(_game.level_def.get("id", 1)) if is_instance_valid(_game) and ("level_def" in _game) else 1
+	var unl_all := bool(_profile_state_cache.get("unlock_all", false))
 	var sig := ""
 	if is_instance_valid(_selected_tower):
-		sig = "%s|%d|%d|%s|%d|%d|%d|%d|%d|%d" % [
-			eff_mode, _gold_cache, _selected_tower.get_instance_id(), _selected_tower.tower_id,
+		sig = "%s|%d|%d|%d|%d|%s|%d|%d|%d|%d|%d|%d" % [
+			eff_mode, lvl_id, int(unl_all), _gold_cache, _selected_tower.get_instance_id(), _selected_tower.tower_id,
 			_selected_tower.overcharge_rank, _selected_tower.target_mode,
 			_selected_tower.kills, int(round(_selected_tower.buff_dmg_mult * 100.0)),
 			int(round(_selected_tower.buff_speed_mult * 100.0)), int(_selected_tower.total_damage)
 		]
 	else:
-		sig = "%s|%d|none|%s|%d" % [eff_mode, _gold_cache, _active_build_id, int(_wave_intel_cache.get("wave_num", 0))]
+		sig = "%s|%d|%d|%d|none|%s|%d" % [eff_mode, lvl_id, int(unl_all), _gold_cache, _active_build_id, int(_wave_intel_cache.get("wave_num", 0))]
 	if sig == _last_cmd_sig:
 		return
 	_last_cmd_sig = sig
@@ -2603,43 +2670,44 @@ func _refresh_inspector_and_command_card() -> void:
 				_lbl_sel_stats.text = "Tipp: [2] Greifen-Flak kontert FLUG; [4] Arkan kontert MECH & AETHER!"
 				_lbl_sel_special.text = "Bank-Tipp: Beliebiges Gold fuer 1-6 Wellen mit exponentiellem Zins anlegen!"
 
-		_cmd_title.text = "TURMBAU" if is_ml else "TURMBAU (5 KLARE PFADE)"
-		_cmd_hint.text = "[1-5] waehlen, Klick = Bauen"
+		_cmd_title.text = "TURMBAU" if is_ml else "TURMBAU (6 KLARE PFADE)"
+		_cmd_hint.text = "[1-6] waehlen, Klick = Bauen"
 		var mp_tags := {
 			"scout": "Allrounder -> Wachturm",
-			"gryphon": "Luftabwehr -> Flak",
 			"cannon": "Splash (+35% Mech)",
+			"skyguard": "Luftabwehr -> Flak",
 			"arcane": "[DETEKTOR] Magie",
-			"sanctum": "[DETEKTOR] +14% Tempo",
+			"frost_obelisk": "Frost-AoE & Sproede",
+			"sanctum": "[DETEKTOR] Aura & Gold",
 		}
-		for i in range(TowerData.BASE_BUILD_ORDER.size()):
+		for i in range(mini(TowerData.BASE_BUILD_ORDER.size(), _cmd_buttons.size())):
 			var tid := TowerData.BASE_BUILD_ORDER[i]
 			var tdef := TowerData.get_def(tid)
 			var cost := int(_game.get_build_cost(tid)) if is_instance_valid(_game) and _game.has_method("get_build_cost") else int(tdef["direct_cost"])
+			var t_unlocked: bool = _game.is_tower_unlocked_for_level(tid) if is_instance_valid(_game) and _game.has_method("is_tower_unlocked_for_level") else true
 			var b := _cmd_buttons[i]
 			b.visible = true
-			if is_ml:
-				b.text = "%s\n%dg" % [tdef["name"], cost]
-			elif is_mp:
-				b.text = "%s (%dg)\n%s" % [tdef["name"], cost, mp_tags.get(tid, tdef["short_tag"])]
+			if not t_unlocked:
+				var req_lvl := TowerData.get_unlock_level(tid)
+				if is_ml:
+					b.text = "%s\nAb Level %d" % [tdef["name"], req_lvl]
+				elif is_mp:
+					b.text = "%s\nAb Level %d" % [tdef["name"], req_lvl]
+				else:
+					b.text = "[%s] %s\nGesperrt (ab Level %d)" % [tdef["hotkey"], tdef["name"], req_lvl]
+				b.disabled = true
+				_style_button(b, Color(0.36, 0.40, 0.46), false)
 			else:
-				b.text = "[%s] %s (%dg)\n%s" % [tdef["hotkey"], tdef["name"], cost, tdef["short_tag"]]
-			b.disabled = _gold_cache < cost
-			_style_button(b, tdef["accent"], _active_build_id == tid)
+				if is_ml:
+					b.text = "%s\n%dg" % [tdef["name"], cost]
+				elif is_mp:
+					b.text = "%s (%dg)\n%s" % [tdef["name"], cost, mp_tags.get(tid, tdef["short_tag"])]
+				else:
+					b.text = "[%s] %s (%dg)\n%s" % [tdef["hotkey"], tdef["name"], cost, tdef["short_tag"]]
+				b.disabled = _gold_cache < cost
+				_style_button(b, tdef["accent"], _active_build_id == tid)
 			_cmd_actions[i] = func(): build_requested.emit(tid)
-
-		var btree := _cmd_buttons[5]
-		btree.visible = true
-		btree.disabled = false
-		if is_ml:
-			btree.text = "Stammbaum\n14 Tuerme"
-		elif is_mp:
-			btree.text = "Stammbaum\n14 Tuerme ansehen"
-		else:
-			btree.text = "[T] Stammbaum (14 Tuerme)\nAlle 5 klaren Pfade ansehen"
-		_style_button(btree, Color(0.45, 0.78, 1.0))
-		_cmd_actions[5] = toggle_stammbaum_modal
-		used_slots = 6
+		used_slots = mini(TowerData.BASE_BUILD_ORDER.size(), _cmd_buttons.size())
 
 	for j in range(used_slots, _cmd_buttons.size()):
 		_cmd_buttons[j].visible = false
@@ -2749,22 +2817,45 @@ func _draw_world_overlay() -> void:
 					fill_col = Color(0.32, 0.88, 1.0, bar_alpha) if e.is_flying else Color(0.96, 0.28, 0.18, bar_alpha)
 				_overlay_canvas.draw_rect(Rect2(sp.x - w * 0.5, sp.y - h, w * ratio, h), fill_col)
 
+				var bar_top := h
+				if e.max_shield > 0.0 and e.shield_hp > 0.5:
+					var sh_h := 4.0 if mobile else 3.0
+					var sh_y := sp.y - h - sh_h - 2.0
+					var sh_ratio := clampf(e.shield_hp / maxf(1.0, e.max_shield), 0.0, 1.0)
+					_overlay_canvas.draw_rect(Rect2(sp.x - w * 0.5 - 1.0, sh_y - 1.0, w + 2.0, sh_h + 2.0), Color(0.05, 0.08, 0.14, 0.85))
+					_overlay_canvas.draw_rect(Rect2(sp.x - w * 0.5, sh_y, w * sh_ratio, sh_h), Color(0.32, 0.88, 1.0, 0.95))
+					bar_top = h + sh_h + 3.0
+
 				if e.is_boss:
 					var btag := " (TARN)" if e.is_currently_stealthed() else (" [ENTTARNT!]" if e.is_stealthed else "")
-					var bpos := Vector2(sp.x - w * 0.5, sp.y - h - 4.0)
+					var bpos := Vector2(sp.x - w * 0.5, sp.y - bar_top - 4.0)
 					_overlay_canvas.draw_string(font, bpos + Vector2(1.0, 1.0), e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if mobile else 11, Color(0.0, 0.0, 0.0, 0.85 * bar_alpha))
 					_overlay_canvas.draw_string(font, bpos, e.display_name + btag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if mobile else 11, Color(1.0, 0.85, 0.35, bar_alpha))
 				elif e.is_stealthed:
 					var st_txt := "UNSICHTBAR" if e.is_currently_stealthed() else "ENTTARNT!"
 					var st_col := Color(0.62, 0.78, 1.0, 0.72) if e.is_currently_stealthed() else Color(1.0, 0.88, 0.28)
-					var st_pos := Vector2(sp.x - w * 0.5, sp.y - h - 3.0)
+					var st_pos := Vector2(sp.x - w * 0.5, sp.y - bar_top - 3.0)
 					_overlay_canvas.draw_string(font, st_pos + Vector2(1.0, 1.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, Color(0.0, 0.0, 0.0, 0.80))
 					_overlay_canvas.draw_string(font, st_pos, st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, st_col)
-				elif e.is_flying or e.is_mechanical or e.is_ethereal or e.heal_radius > 0.0:
-					var tag_col := Color(0.45, 0.92, 1.0) if e.is_flying else (Color(1.0, 0.65, 0.24) if e.is_mechanical else (Color(0.84, 0.56, 1.0) if e.is_ethereal else Color(0.35, 1.0, 0.50)))
-					var tpos := Vector2(sp.x - w * 0.5, sp.y - h - 3.0)
+				elif e.is_flying or e.is_mechanical or e.is_ethereal or e.heal_radius > 0.0 or e.max_shield > 0.0 or e.summon_count > 0 or e.drops_count > 0:
+					var tag_col := Color(0.45, 0.92, 1.0) if (e.is_flying or e.max_shield > 0.0) else (Color(1.0, 0.65, 0.24) if (e.is_mechanical or e.drops_count > 0) else (Color(0.84, 0.56, 1.0) if (e.is_ethereal or e.summon_count > 0) else Color(0.35, 1.0, 0.50)))
+					var tpos := Vector2(sp.x - w * 0.5, sp.y - bar_top - 3.0)
 					_overlay_canvas.draw_string(font, tpos + Vector2(1.0, 1.0), e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, Color(0.0, 0.0, 0.0, 0.80))
 					_overlay_canvas.draw_string(font, tpos, e.class_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if mobile else 9, tag_col)
+
+	if is_instance_valid(_map) and _map.paths.size() >= 2:
+		var p_positions := _map.get_portal_world_positions()
+		for pi in range(p_positions.size()):
+			var wp := p_positions[pi] + Vector3(0.0, 4.4, 0.0)
+			if cam3d.is_position_behind(wp):
+				continue
+			var sp := cam3d.unproject_position(wp)
+			var is_act := _map.active_portals.has(pi)
+			var badge_txt := ("TOR %d [AKTIV]" % (pi + 1)) if is_act else ("Tor %d (ruhig)" % (pi + 1))
+			var bcol := Color(1.0, 0.74, 0.28, 0.96) if is_act else Color(0.66, 0.72, 0.80, 0.72)
+			var bfsize := 12 if mobile else 11
+			_overlay_canvas.draw_string(font, sp + Vector2(-34, 1), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bfsize, Color(0, 0, 0, 0.85))
+			_overlay_canvas.draw_string(font, sp + Vector2(-35, 0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bfsize, bcol)
 
 	for ft in _float_texts:
 		if cam3d.is_position_behind(ft.world_pos):

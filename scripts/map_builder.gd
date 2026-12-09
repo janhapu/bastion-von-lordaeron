@@ -42,6 +42,9 @@ var _biome: Dictionary = {}
 var _rune_visuals: Array[Dictionary] = []
 var _rune_fx: Array[Dictionary] = []
 var _rune_anim_time := 0.0
+var _portal_rings: Array[MeshInstance3D] = []
+var _portal_positions: Array[Vector3] = []
+var active_portals: Array[int] = []
 
 
 func clear_map() -> void:
@@ -61,6 +64,9 @@ func clear_map() -> void:
 	_rune_visuals.clear()
 	_rune_fx.clear()
 	_rune_anim_time = 0.0
+	_portal_rings.clear()
+	_portal_positions.clear()
+	active_portals.clear()
 	build_grid_overlay = null
 
 
@@ -131,6 +137,32 @@ func get_tile_type(g: Vector2i) -> int:
 func set_build_overlay_visible(visible_flag: bool) -> void:
 	if build_grid_overlay:
 		build_grid_overlay.visible = visible_flag
+
+
+func get_portal_world_positions() -> Array[Vector3]:
+	return _portal_positions
+
+
+func set_active_portals(indices: Array) -> void:
+	active_portals.clear()
+	for idx in indices:
+		active_portals.append(int(idx))
+	for i in range(_portal_rings.size()):
+		var ring := _portal_rings[i]
+		if not is_instance_valid(ring):
+			continue
+		var is_act := active_portals.has(i)
+		ring.scale = Vector3(1.22, 1.0, 1.22) if is_act else Vector3(0.84, 1.0, 0.84)
+		var mat := ring.material_override as StandardMaterial3D
+		if mat:
+			if is_act:
+				mat.albedo_color = Color(1.0, 0.36, 0.16)
+				mat.emission = Color(1.0, 0.36, 0.16)
+				mat.emission_energy_multiplier = 3.2
+			else:
+				mat.albedo_color = Color(0.28, 0.34, 0.42)
+				mat.emission = Color(0.20, 0.26, 0.34)
+				mat.emission_energy_multiplier = 0.35
 
 
 func get_path_count() -> int:
@@ -559,11 +591,14 @@ func _build_landmarks_and_foliage() -> void:
 		portal.scale = Vector3(0.95, 0.95, 0.95)
 		add_child(portal)
 
+		var p_ring_mat := fel_ring_mat.duplicate() as StandardMaterial3D
 		var fel_ring := MeshInstance3D.new()
 		fel_ring.mesh = fel_ring_mesh
-		fel_ring.material_override = fel_ring_mat
+		fel_ring.material_override = p_ring_mat
 		fel_ring.position = tile_to_world(sp.x, sp.y, 0.08)
 		add_child(fel_ring)
+		_portal_rings.append(fel_ring)
+		_portal_positions.append(tile_to_world(sp.x, sp.y, 0.0))
 
 		if portal_lights_left > 0:
 			portal_lights_left -= 1
@@ -573,6 +608,11 @@ func _build_landmarks_and_foliage() -> void:
 			fel_light.omni_range = 8.5
 			fel_light.position = portal.position + fwd * 1.4 + Vector3(0.0, 2.6, 0.0)
 			add_child(fel_light)
+
+	var all_p: Array[int] = []
+	for pi in range(paths.size()):
+		all_p.append(pi)
+	set_active_portals(all_p)
 
 	# Alliance Citadel(s) rotated to face incoming road
 	for cit in citadels_list:
