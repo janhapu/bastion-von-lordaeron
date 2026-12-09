@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Bastion von Lordaeron — Warcraft TD</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --card: #151923;
+      --card-2: #1c2230;
+      --border: #323a4f;
+      --gold: #f0c056;
+      --gold-dim: #b88b32;
+      --text: #eef1f7;
+      --muted: #a6b0c5;
+      --orange: #ff6a33;
+      --cyan: #38d9ff;
+      --green: #4de87a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% -10%, #1d2538 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    .hero {
+      background: linear-gradient(145deg, rgba(28, 34, 48, 0.92), rgba(16, 20, 29, 0.95));
+      border: 1px solid var(--border);
+      border-top: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 32px;
+      display: flex;
+      gap: 28px;
+      align-items: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .hero img {
+      width: 112px;
+      height: 112px;
+      border-radius: 22px;
+      border: 2px solid var(--gold-dim);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.6rem, 3vw, 2.25rem);
+      color: var(--gold);
+      letter-spacing: 0.01em;
+    }
+    .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      background: rgba(240, 192, 86, 0.12);
+      border: 1px solid rgba(240, 192, 86, 0.35);
+      color: #f8dfa2;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card.primary {
+      background: linear-gradient(160deg, #21293d, #161c2a);
+      border-color: var(--gold-dim);
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+      color: var(--text);
+    }
+    .card p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .btn {
+      display: inline-block;
+      text-align: center;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.96rem;
+      padding: 12px 16px;
+      border-radius: 10px;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-gold {
+      background: linear-gradient(135deg, #f5cc67, #d3962e);
+      color: #16130b;
+    }
+    .btn-sec {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid #44506d;
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: #8b95ab;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+    .panel h3 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      color: var(--gold);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .rune-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 0.92rem;
+    }
+    .rune-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    li { margin-bottom: 6px; }
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 0.84rem;
+      color: #7d879c;
+    }
+    footer a { color: var(--gold-dim); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    @media (max-width: 780px) {
+      .hero { flex-direction: column; text-align: center; }
+      .badges { justify-content: center; }
+      .cta-grid, .info-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <img src="./icon.png" alt="Bastion von Lordaeron Icon" />
+      <div>
+        <h1>Bastion von Lordaeron — Warcraft TD</h1>
+        <p class="subtitle">
+          Verteidige Lordaeron &amp; Azeroth &uuml;ber 20 handgefertigte Kampagnen-Karten: baue 6 klare Turm-Pfade (17 T&uuml;rme inkl. Frost-Obelisk &amp; Schatzkammer), stoppe 18 Gegnertypen (inkl. Schild-Phalanx, Nekromant &amp; Splitter-Golem) und verteidige wechselnde Portal-Wellen bis zu 6 Toren.
+        </p>
+        <div class="badges">
+          <span class="badge">Web v1.5.0 (6 Pfade / 17 T&uuml;rme &amp; Wechsel-Portale)</span>
+          <span class="badge">Touch-Steuerung &amp; Chrome</span>
+          <span class="badge">Profile &amp; BVL2-Spielstand-Codes</span>
+          <span class="badge">18 Gegnertypen &amp; Mobile-Men&uuml;</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-grid">
+      <article class="card primary">
+        <div>
+          <h2>Chrome / Handy (Hoch- &amp; Querformat)</h2>
+          <p>Sofort ohne Download am PC oder Smartphone im Hoch- und Querformat spielen &mdash; inkl. automatischer Kamera-Ausrichtung, Touch-Zoom &amp; gro&szlig;em Mobile-HUD.</p>
+        </div>
+        <div>
+          <a class="btn btn-gold" href="./play/">Jetzt im Browser spielen</a>
+          <div class="hint">100 % lokal im Browser (kein Tracking) + <code>BVL2:...</code> Spielstand-Code.</div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <h2>macOS App</h2>
+          <p>Native Universal-App f&uuml;r Apple Silicon &amp; Intel Macs inklusive eigenem App-Icon.</p>
+        </div>
+        <div>
+          <a class="btn btn-sec" href="https://github.com/janhapu/bastion-von-lordaeron/releases/download/v1.3.0/BastionVonLordaeron-macOS.zip" rel="noopener noreferrer">macOS herunterladen (.zip)</a>
+          <div class="hint">Hinweis beim 1. Start: Entpacken &rarr; Rechtsklick auf die App &rarr; „Öffnen“.</div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <h2>Windows App</h2>
+          <p>Eigenst&auml;ndige 64-Bit-Anwendung f&uuml;r Windows 10/11 — keine Zusatz-Installation n&ouml;tig.</p>
+        </div>
+        <div>
+          <a class="btn btn-sec" href="https://github.com/janhapu/bastion-von-lordaeron/releases/download/v1.3.0/BastionVonLordaeron-Windows.exe" rel="noopener noreferrer">Windows herunterladen (.exe)</a>
+          <div class="hint">Hinweis bei SmartScreen: „Weitere Informationen“ &rarr; „Trotzdem ausf&uuml;hren“.</div>
+        </div>
+      </article>
+    </section>
+
+    <section class="info-grid">
+      <div class="panel">
+        <h3>Macht-Runen auf der Karte</h3>
+        <div class="rune-row">
+          <span class="rune-dot" style="background: var(--orange); box-shadow: 0 0 8px var(--orange);"></span>
+          <div><strong>Orange (Macht-Rune):</strong> +35 % Schaden für den Turm auf diesem Feld</div>
+        </div>
+        <div class="rune-row">
+          <span class="rune-dot" style="background: var(--cyan); box-shadow: 0 0 8px var(--cyan);"></span>
+          <div><strong>Cyan (Eile-Rune):</strong> +30 % Angriffsgeschwindigkeit</div>
+        </div>
+        <div class="rune-row">
+          <span class="rune-dot" style="background: var(--green); box-shadow: 0 0 8px var(--green);"></span>
+          <div><strong>Grün (Weitsicht-Rune):</strong> +25 % Turm-Reichweite</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Steuerung &amp; Taktik-Tipps</h3>
+        <ul>
+          <li><strong>Kamera:</strong> WASD / Pfeile, Mausrad-Zoom &amp; <code>[F]</code> für Gesamtansicht</li>
+          <li><strong>Bauen &amp; Ausbauen:</strong> <code>[1–5]</code> für Basistürme, <code>[Q]/[W]</code> für Ausbau</li>
+          <li><strong>Tarn-Einheiten:</strong> Arkaner Turm <code>[4]</code> oder Schrein <code>[5]</code> enttarnen Geister</li>
+          <li><strong>Tempo &amp; Bank:</strong> <code>[Tab]</code> für 1x/2x/3x Tempo, <code>[B]</code> für exponentielle Zinsen</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      Bastion von Lordaeron (Web v1.5.0 / Desktop v1.3.0) &middot;
+      <a href="https://github.com/janhapu/bastion-von-lordaeron" rel="noopener noreferrer">GitHub-Repository</a> &middot;
+      <a href="https://github.com/janhapu/bastion-von-lordaeron/releases/tag/v1.3.0" rel="noopener noreferrer">Alle Release-Dateien</a>
+    </footer>
+  </main>
+</body>
+</html>
