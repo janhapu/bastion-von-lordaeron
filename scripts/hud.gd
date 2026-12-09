@@ -806,6 +806,7 @@ func _build_ui() -> void:
 	_bottom_box = BoxContainer.new()
 	_bottom_box.vertical = false
 	_bottom_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_bottom_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bottom_box.offset_left = 10
 	_bottom_box.offset_right = -10
 	_bottom_box.offset_top = -222
@@ -2239,15 +2240,24 @@ func _apply_responsive_layout() -> void:
 
 	if _bottom_box:
 		_bottom_box.vertical = portrait
+		_bottom_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_bottom_box.offset_left = 6 if portrait else 10
 		_bottom_box.offset_right = -6 if portrait else -10
-		_bottom_box.offset_top = -268 if portrait else -222
+		_bottom_box.offset_bottom = -10 if portrait else -8
+		_bottom_box.offset_top = (-468 if _portrait_map_visible else -356) if portrait else -222
 		_bottom_box.add_theme_constant_override("separation", 6 if portrait else 10)
 	if _map_panel:
 		_map_panel.visible = (not portrait) or _portrait_map_visible
 		_map_panel.custom_minimum_size = Vector2(0, 110) if portrait else Vector2(215, 208)
+	if _insp_panel:
+		_insp_panel.custom_minimum_size = Vector2(0, 118) if portrait else Vector2.ZERO
 	if _cmd_panel:
-		_cmd_panel.custom_minimum_size = Vector2(0, 152) if portrait else Vector2(540, 208)
+		_cmd_panel.custom_minimum_size = Vector2(0, 212) if portrait else Vector2(540, 208)
+	if _cmd_hint:
+		_cmd_hint.visible = not portrait
+	for b in _cmd_buttons:
+		b.custom_minimum_size = Vector2(0, 52) if portrait else Vector2.ZERO
+		b.add_theme_font_size_override("font_size", 14 if portrait else 12)
 
 	# 3. Modals & Banners responsive clamping
 	if _help_rune_row:
