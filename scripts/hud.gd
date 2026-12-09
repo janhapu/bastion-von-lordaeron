@@ -427,7 +427,10 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 			_btn_bank.text = "Bank [B]" if dep_cnt == 0 else ("Bank (%d) [B]" % dep_cnt)
 
 	var m_done := bool(mission_status.get("done", false))
-	_mission_label.text = "Aufgabe: %s  |  %s" % [mission_status.get("desc", ""), mission_status.get("progress", "")]
+	if _get_ui_mode() == "mobile_portrait":
+		_mission_label.text = "Ziel: %s" % mission_status.get("progress", "")
+	else:
+		_mission_label.text = "Aufgabe: %s  |  %s" % [mission_status.get("desc", ""), mission_status.get("progress", "")]
 	_mission_label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55) if m_done else Color(0.96, 0.88, 0.68))
 
 	var mut_id := str(level_def.get("mutator", ""))
@@ -2367,7 +2370,7 @@ func _apply_responsive_layout() -> void:
 		_mission_row.offset_left = 6 if (portrait or m_land) else 10
 		_mission_row.offset_top = 92 if portrait else (48 if m_land else 60)
 		_mission_row.offset_bottom = 122 if portrait else (76 if m_land else 96)
-		_mission_row.offset_right = -202 if portrait else (-210 if m_land else -345)
+		_mission_row.offset_right = -222 if portrait else (-210 if m_land else -345)
 	if _zoom_panel:
 		_zoom_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_zoom_panel.offset_top = 90 if portrait else (48 if m_land else 60)
