@@ -1,4 +1,4 @@
-# Bastion von Lordaeron — Warcraft TD (`v1.3.0`)
+# Bastion von Lordaeron — Warcraft TD (`Web v1.6.0`)
 
 > ### **[JETZT DIREKT IN CHROME SPIELEN — Desktop & Handy-Hochformat (kein Download!)](https://janhapu.github.io/bastion-von-lordaeron/play/)**
 >
@@ -7,13 +7,13 @@
 
 ---
 
-Ein 3D-Tower-Defense-Spiel im Warcraft-Stil (Godot 4.7.2 / WebGL2), optimiert für **Google Chrome (Desktop & Handy im Hochformat)**, **macOS** und **Windows**.
+Ein 3D-Tower-Defense-Spiel im Warcraft-Stil (Godot 4.7.2 / WebGL2), optimiert für **Google Chrome (Desktop & Handy im Hoch-/Querformat)**, **macOS** und **Windows**.
 
-## Neu in `v1.3.0` (Handy-Hochformat & Datenschutz)
+## Neu in `Web v1.6.0` (Mehrere 3D-Ebenen, Dynamische Wege & Level 21–26)
 
-- **Handy-Hochformat & Touch-Steuerung:** Automatisch angepasstes Hochformat-Menü & Gefechts-HUD, 1-Finger-Kamera-Schwenk, 2-Finger-Pinch-Zoom, mobile Textur-Kompression & Touch-Tastatur-Unterstützung für Namen & Codes.
-- **Datenschutz & Sicherheit:** 100 % client-seitig — keine Server, keine API-Keys, kein Tracking. Spielstände liegen ausschließlich lokal auf deinem Gerät (`localStorage` / `user://`).
-- **Spielername, Level-Freischaltung & Spielstand-Codes (`BVL2:...`):** Eigene Profile direkt im Hauptmenü anlegen/wechseln; Level 1 startet offen, Siege schalten das nächste Level frei (optional **„Alle Level frei“**).
+- **Mehrere 3D-Ebenen & Höhenvorteil:** Terrassen-Karten (E1/E2) mit Klippenmauern, schrägen 3D-Straßenrampen und Höhenvorteil für Türme (`+10%` Schaden & `+12%` Reichweite pro Höhenstufe).
+- **Dynamische Wege mit Vorankündigung:** Versteckte Pfade & Portale werden 1 Welle vorher per Warnbanner, Minimap-Puls und roten 3D-Riss-Markierungen angekündigt und brechen in der Folgewelle auf (inkl. 100 % Gold-Rückerstattung für überbaute Türme).
+- **6 neue Kampagnen-Level (L21–L26):** Von den Terrassen von Eisenschmiede über Stromgarde, Karazhan, die Geißel-Schlucht und Ulduar bis zum 5-Portal-Kataklysmus *Weltenbruch*.
 
 ## Weitere Highlights
 

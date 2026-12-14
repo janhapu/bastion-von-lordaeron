@@ -80,6 +80,8 @@ var ethereal_kills := 0
 var boss_wyrm_kills := 0
 var boss_kills := 0
 var tier2_plus_evolutions := 0
+var dynamic_breaches_survived := 0
+var _forced_portals_this_wave: Array[int] = []
 var evolution_log: Array[String] = []
 var wave_logs: Array[Dictionary] = []
 var campaign_stars: Dictionary = {}
@@ -418,6 +420,8 @@ func load_level(idx: int, diff_idx: int = -1, menu_preview_mode: bool = false) -
 	boss_wyrm_kills = 0
 	boss_kills = 0
 	tier2_plus_evolutions = 0
+	dynamic_breaches_survived = 0
+	_forced_portals_this_wave.clear()
 	evolution_log.clear()
 	wave_logs.clear()
 	bank_mgr.reset()
@@ -425,6 +429,8 @@ func load_level(idx: int, diff_idx: int = -1, menu_preview_mode: bool = false) -
 
 	_apply_biome_environment(level_def["biome"])
 	map_builder.build_map(level_def)
+	if not menu_preview_mode:
+		_check_dynamic_path_announcements(1)
 	var p1_plan := get_wave_portal_plan(0)
 	map_builder.set_active_portals(p1_plan["active"])
 
@@ -579,10 +585,18 @@ func _raycast_ground(screen_pos: Vector2) -> Vector3:
 	var dir := cam.project_ray_normal(screen_pos)
 	if absf(dir.y) < 0.001:
 		return Vector3(-999, -999, -999)
-	var t := (MapBuilder.PLATEAU_Y - origin.y) / dir.y
-	if t <= 0.0:
+	for tier in range(map_builder.max_elevation_tier, -1, -1):
+		var plane_y := MapBuilder.PLATEAU_Y + float(tier) * MapBuilder.ELEV_STEP
+		var t := (plane_y - origin.y) / dir.y
+		if t > 0.0:
+			var hit := origin + dir * t
+			var tile := map_builder.world_to_tile(hit)
+			if map_builder.is_in_bounds(tile) and map_builder.get_tile_elevation(tile) == tier:
+				return hit
+	var t0 := (MapBuilder.PLATEAU_Y - origin.y) / dir.y
+	if t0 <= 0.0:
 		return Vector3(-999, -999, -999)
-	return origin + dir * t
+	return origin + dir * t0
 
 
 func _update_ghost_under_mouse() -> void:
@@ -629,8 +643,10 @@ func show_build_preview(tower_id: String, tile: Vector2i) -> void:
 	var cost := get_build_cost(tower_id)
 	_ghost_valid = map_builder.is_buildable(tile) and not towers_by_tile.has(tile) and gold >= cost
 
+	var surf_y := map_builder.get_surface_y(tile)
+	var elev := map_builder.get_tile_elevation(tile)
 	_ghost_root.visible = true
-	_ghost_root.position = map_builder.tile_to_world(tile.x, tile.y, MapBuilder.PLATEAU_Y)
+	_ghost_root.position = map_builder.tile_to_world(tile.x, tile.y, surf_y)
 
 	var pad_mat := _ghost_pad.material_override as StandardMaterial3D
 	var col := Color(0.24, 0.96, 0.44) if _ghost_valid else Color(0.96, 0.24, 0.20)
@@ -639,7 +655,8 @@ func show_build_preview(tower_id: String, tile: Vector2i) -> void:
 
 	var cm := _ghost_range.mesh as CylinderMesh
 	var rtype := map_builder.get_rune_at(tile)
-	var r_mult := Tower.mutator_range_mult * (1.25 if rtype == "range" else 1.0)
+	var elev_rm := 1.0 + 0.12 * float(elev)
+	var r_mult := Tower.mutator_range_mult * (1.25 if rtype == "range" else 1.0) * elev_rm
 	var r := float(def["range"]) * r_mult
 	cm.top_radius = r
 	cm.bottom_radius = r
@@ -710,8 +727,10 @@ func build_tower(tower_id: String, tile: Vector2i, bypass_unlock: bool = false) 
 	if int(def["tier"]) >= 2:
 		tier2_plus_evolutions += 1
 
+	var surf_y := map_builder.get_surface_y(tile)
+	var elev := map_builder.get_tile_elevation(tile)
 	var t := Tower.new()
-	t.position = map_builder.tile_to_world(tile.x, tile.y, MapBuilder.PLATEAU_Y + 0.08)
+	t.position = map_builder.tile_to_world(tile.x, tile.y, surf_y + 0.08)
 	towers_node.add_child(t)
 	var pad_scene := load("res://assets/models/env/build_pad.glb") as PackedScene
 	if pad_scene:
@@ -724,10 +743,14 @@ func build_tower(tower_id: String, tile: Vector2i, bypass_unlock: bool = false) 
 	var rtype := map_builder.get_rune_at(tile)
 	if rtype != "":
 		t.set_rune_bonus(rtype)
+	if elev > 0:
+		t.set_elevation_tier(elev)
 	towers_by_tile[tile] = t
 
 	audio_mgr.play("build", -6.0)
 	hud.add_floating_text(t.position + Vector3(0.0, 3.6, 0.0), "-%dg" % cost, Color(1.0, 0.85, 0.30))
+	if elev > 0:
+		hud.add_floating_text(t.position + Vector3(0.0, 4.3, 0.0), "HOEHENVORTEIL E%d! +%d%% DMG/RW" % [elev, elev * 10], Color(0.55, 0.90, 1.0), true)
 	if rtype == "power":
 		hud.add_floating_text(t.position + Vector3(0.0, 4.9, 0.0), "MACHT-RUNE! +35% SCHADEN", Color(1.0, 0.42, 0.22), true)
 	elif rtype == "haste":
@@ -853,6 +876,46 @@ func _on_cycle_target_mode() -> void:
 		_refresh_hud()
 
 
+func _check_dynamic_path_announcements(upcoming_wave_num: int) -> void:
+	var ddefs := map_builder.get_dynamic_path_defs()
+	for di in range(ddefs.size()):
+		if map_builder.is_dynamic_path_activated(di) or map_builder.is_dynamic_path_announced(di):
+			continue
+		var dd: Dictionary = ddefs[di]
+		if upcoming_wave_num >= int(dd.get("announce_wave", 999)):
+			var info := map_builder.announce_dynamic_path(di)
+			if not info.is_empty():
+				hud.add_floating_text(info["spawn_world"] + Vector3(0.0, 3.8, 0.0), "WARNUNG: %s (W%d)!" % [info["name"], int(info["unlock_wave"])], Color(1.0, 0.42, 0.24), true)
+
+
+func _activate_due_dynamic_paths(starting_wave_num: int) -> Array[int]:
+	var opened: Array[int] = []
+	var ddefs := map_builder.get_dynamic_path_defs()
+	for di in range(ddefs.size()):
+		if map_builder.is_dynamic_path_activated(di):
+			continue
+		var dd: Dictionary = ddefs[di]
+		if starting_wave_num >= int(dd.get("unlock_wave", 999)):
+			var res := map_builder.activate_dynamic_path(di)
+			if not res.is_empty():
+				for btile: Vector2i in res.get("breached_tiles", []):
+					if towers_by_tile.has(btile):
+						var old_t: Tower = towers_by_tile[btile]
+						var refund := old_t.total_invested
+						var tpos := old_t.position
+						if selected_tower == old_t:
+							select_tower(null)
+						towers_by_tile.erase(btile)
+						old_t.queue_free()
+						gold += refund
+						total_gold_earned += refund
+						hud.add_floating_text(tpos + Vector3(0.0, 3.6, 0.0), "+%dg Rueckerstattung (Durchbruch)!" % refund, Color(1.0, 0.90, 0.35), true)
+				proj_manager.spawn_evolution_vfx(res["spawn_world"], Color(1.0, 0.28, 0.18))
+				hud.add_floating_text(res["spawn_world"] + Vector3(0.0, 4.6, 0.0), "NEUER WEG: %s!" % res["name"], Color(1.0, 0.36, 0.22), true)
+				opened.append(int(res["portal_idx"]))
+	return opened
+
+
 func get_wave_portal_plan(wave_zero_idx: int) -> Dictionary:
 	var p_cnt := maxi(1, map_builder.get_path_count())
 	if p_cnt <= 1:
@@ -866,43 +929,60 @@ func get_wave_portal_plan(wave_zero_idx: int) -> Dictionary:
 				has_boss = true
 				break
 	var is_last := not waves.is_empty() and idx >= waves.size() - 1
+	var plan: Dictionary
 	if is_last or (has_boss and idx >= 4):
 		var all_p: Array[int] = []
 		for i in range(p_cnt):
 			all_p.append(i)
-		return {"active": all_p, "mode": "all", "label": "ALLE %d TORE!" % p_cnt}
-
-	var slot := idx % 5
-	match slot:
-		0:
-			var pA := idx % p_cnt
-			if p_cnt >= 5:
+		plan = {"active": all_p, "mode": "all", "label": "ALLE %d TORE!" % p_cnt}
+	else:
+		var slot := idx % 5
+		match slot:
+			0:
+				var pA := idx % p_cnt
+				if p_cnt >= 5:
+					var pB := (pA + 1) % p_cnt
+					plan = {"active": [pA, pB], "mode": "group_split", "label": "Tore %d & %d" % [pA + 1, pB + 1]}
+				else:
+					plan = {"active": [pA], "mode": "single", "label": "Nur Tor %d" % (pA + 1)}
+			1:
+				var pA := idx % p_cnt
+				plan = {"active": [pA], "mode": "single", "label": "Nur Tor %d (Wechsel!)" % (pA + 1)}
+			2:
+				var pA := idx % p_cnt
 				var pB := (pA + 1) % p_cnt
-				return {"active": [pA, pB], "mode": "group_split", "label": "Tore %d & %d" % [pA + 1, pB + 1]}
-			return {"active": [pA], "mode": "single", "label": "Nur Tor %d" % (pA + 1)}
-		1:
-			var pA := idx % p_cnt
-			return {"active": [pA], "mode": "single", "label": "Nur Tor %d (Wechsel!)" % (pA + 1)}
-		2:
-			var pA := idx % p_cnt
-			var pB := (pA + 1) % p_cnt
-			return {"active": [pA, pB], "mode": "staggered", "label": "Tor %d -> dann Tor %d (gestaffelt)" % [pA + 1, pB + 1]}
-		3:
-			var act: Array[int] = []
-			var take := mini(p_cnt, 3 if p_cnt >= 4 else 2)
-			var nums := PackedStringArray()
-			for k in range(take):
-				var pi := (idx + k) % p_cnt
-				act.append(pi)
-				nums.append("%d" % (pi + 1))
-			return {"active": act, "mode": "group_split", "label": "Flanken: Tore %s" % " & ".join(nums)}
-		4:
-			var pA := (idx + 1) % p_cnt
-			if p_cnt >= 4:
-				var pB := (pA + 2) % p_cnt
-				return {"active": [pA, pB], "mode": "staggered", "label": "Ueberraschung: Tor %d -> %d!" % [pA + 1, pB + 1]}
-			return {"active": [pA], "mode": "single", "label": "Ueberraschung: Tor %d!" % (pA + 1)}
-	return {"active": [0], "mode": "single", "label": "Nur Tor 1"}
+				plan = {"active": [pA, pB], "mode": "staggered", "label": "Tor %d -> dann Tor %d (gestaffelt)" % [pA + 1, pB + 1]}
+			3:
+				var act: Array[int] = []
+				var take := mini(p_cnt, 3 if p_cnt >= 4 else 2)
+				var nums := PackedStringArray()
+				for k in range(take):
+					var pi := (idx + k) % p_cnt
+					act.append(pi)
+					nums.append("%d" % (pi + 1))
+				plan = {"active": act, "mode": "group_split", "label": "Flanken: Tore %s" % " & ".join(nums)}
+			4:
+				var pA := (idx + 1) % p_cnt
+				if p_cnt >= 4:
+					var pB := (pA + 2) % p_cnt
+					plan = {"active": [pA, pB], "mode": "staggered", "label": "Ueberraschung: Tor %d -> %d!" % [pA + 1, pB + 1]}
+				else:
+					plan = {"active": [pA], "mode": "single", "label": "Ueberraschung: Tor %d!" % (pA + 1)}
+			_:
+				plan = {"active": [0], "mode": "single", "label": "Nur Tor 1"}
+
+	if not _forced_portals_this_wave.is_empty():
+		var act_list: Array = (plan["active"] as Array).duplicate()
+		var new_nums := PackedStringArray()
+		for fp in _forced_portals_this_wave:
+			if not act_list.has(fp):
+				act_list.append(fp)
+			new_nums.append("%d" % (fp + 1))
+		plan["active"] = act_list
+		if act_list.size() > 1 and str(plan["mode"]) == "single":
+			plan["mode"] = "group_split"
+		plan["label"] = "NEUER DURCHBRUCH (Tor %s)! + %s" % [" & ".join(new_nums), str(plan["label"])]
+	return plan
 
 
 func call_next_wave() -> void:
@@ -912,7 +992,11 @@ func call_next_wave() -> void:
 		gold += 15
 		total_gold_earned += 15
 		var sp0: Vector2i = map_builder.paths[0][0]
-		hud.add_floating_text(map_builder.tile_to_world(sp0.x, sp0.y, 3.0), "+15g Vorlauf-Bonus!", Color(1.0, 0.88, 0.30), true)
+		hud.add_floating_text(map_builder.tile_to_world(sp0.x, sp0.y, map_builder.get_road_y(sp0) + 3.0), "+15g Vorlauf-Bonus!", Color(1.0, 0.88, 0.30), true)
+
+	var starting_wave_num := current_wave_idx + 1
+	_forced_portals_this_wave = _activate_due_dynamic_paths(starting_wave_num)
+	_check_dynamic_path_announcements(starting_wave_num)
 
 	var waves: Array = level_def["waves"]
 	var wdef: Dictionary = waves[current_wave_idx]
@@ -924,7 +1008,7 @@ func call_next_wave() -> void:
 	wave_active = true
 	wave_countdown = 0.0
 
-	var has_boss := false
+	var has_boss := not _forced_portals_this_wave.is_empty()
 	var raw_items: Array[Dictionary] = []
 	var groups: Array = wdef["groups"]
 	for g_idx in range(groups.size()):
@@ -1094,11 +1178,18 @@ func _on_wave_cleared() -> void:
 	hud.add_floating_text(map_builder.tile_to_world(cit.x, cit.y, 4.0), msg, Color(0.42, 1.0, 0.52), true)
 
 	if current_wave_idx >= _get_total_waves():
+		if not _forced_portals_this_wave.is_empty():
+			dynamic_breaches_survived += _forced_portals_this_wave.size()
+			_forced_portals_this_wave.clear()
 		_end_game(true)
 	else:
+		if not _forced_portals_this_wave.is_empty():
+			dynamic_breaches_survived += _forced_portals_this_wave.size()
+			_forced_portals_this_wave.clear()
 		audio_mgr.play("wave_clear", -6.0)
 		if auto_wave_enabled:
 			wave_countdown = 10.0
+		_check_dynamic_path_announcements(current_wave_idx + 1)
 		var next_plan := get_wave_portal_plan(current_wave_idx)
 		map_builder.set_active_portals(next_plan["active"])
 		hud.show_wave_announcement(get_wave_intel(current_wave_idx), "NAECHSTE WELLE (VORSCHAU)", 6.0)
@@ -1232,7 +1323,7 @@ func _apply_profile_dict(pname: String) -> void:
 	if typeof(raw_sd) == TYPE_DICTIONARY:
 		var cnt := 0
 		for k in (raw_sd as Dictionary).keys():
-			if cnt >= 128:
+			if cnt >= 256:
 				break
 			campaign_stars_by_diff[str(k)] = clampi(int((raw_sd as Dictionary)[k]), 0, 3)
 			cnt += 1
@@ -1268,7 +1359,7 @@ func set_unlock_all_levels(enabled: bool) -> void:
 		selected_menu_level_idx = get_max_unlocked_level()
 	_save_progress()
 	_refresh_hud()
-	hud.show_banner("Alle 20 Level freigeschaltet!" if enabled else "Kampagnen-Freischaltung aktiv (Siege schalten Level frei).", 2.0)
+	hud.show_banner(("Alle %d Level freigeschaltet!" % CampaignData.get_level_count()) if enabled else "Kampagnen-Freischaltung aktiv (Siege schalten Level frei).", 2.0)
 
 
 func export_save_code() -> String:
@@ -1319,7 +1410,7 @@ func import_save_code(raw_code: String) -> Dictionary:
 	if typeof(d.get("sd", null)) == TYPE_DICTIONARY:
 		var cnt := 0
 		for k in (d["sd"] as Dictionary).keys():
-			if cnt >= 128:
+			if cnt >= 256:
 				break
 			new_sd[str(k)] = clampi(int((d["sd"] as Dictionary)[k]), 0, 3)
 			cnt += 1
@@ -1489,7 +1580,7 @@ func _load_progress() -> void:
 				if typeof(d.get("campaign_stars_by_diff", null)) == TYPE_DICTIONARY:
 					var count_d := 0
 					for k in (d["campaign_stars_by_diff"] as Dictionary).keys():
-						if count_d >= 128:
+						if count_d >= 256:
 							break
 						campaign_stars_by_diff[str(k)] = clampi(int((d["campaign_stars_by_diff"] as Dictionary)[k]), 0, 3)
 						count_d += 1
@@ -1549,6 +1640,14 @@ func get_mission_status() -> Dictionary:
 		"flawless_citadel":
 			done = lives >= 18
 			prog = "Zitadelle Leben: %d / 18" % lives
+		"high_ground_3":
+			var hg := _count_high_ground_towers()
+			done = hg >= 3
+			prog = "Hoehen-Tuerme (E1/E2): %d / 3" % hg
+		"survive_breaches":
+			var need_b := maxi(1, map_builder.get_dynamic_path_defs().size())
+			done = dynamic_breaches_survived >= need_b and lives >= 12
+			prog = "Durchbrueche %d/%d | Leben %d/12" % [dynamic_breaches_survived, need_b, lives]
 		"grand_finale":
 			done = boss_kills >= 6 and lives >= 10
 			prog = "Bosse %d/6 | Leben %d/10" % [boss_kills, lives]
@@ -1556,6 +1655,15 @@ func get_mission_status() -> Dictionary:
 			done = total_kills > 0
 			prog = "Alle Wellen bezwingen"
 	return {"desc": mdesc, "done": done, "progress": prog}
+
+
+func _count_high_ground_towers() -> int:
+	var cnt := 0
+	for c in towers_node.get_children():
+		if c is Tower:
+			if (c as Tower).elevation_tier >= 1:
+				cnt += 1
+	return cnt
 
 
 func _count_overcharged_towers() -> int:
@@ -1672,6 +1780,20 @@ func get_wave_intel(wave_zero_idx: int) -> Dictionary:
 			"is_stealthed": bool(ed.get("is_stealthed", false)),
 			"trait": WaveData.get_enemy_trait(eid),
 		})
+	var dyn_warn := ""
+	var ddefs := map_builder.get_dynamic_path_defs()
+	for di in range(ddefs.size()):
+		if map_builder.is_dynamic_path_activated(di):
+			continue
+		var dd: Dictionary = ddefs[di]
+		var uw := int(dd.get("unlock_wave", 999))
+		var aw := int(dd.get("announce_wave", 999))
+		var dname := str(dd.get("name", "Geheim-Weg"))
+		if idx + 1 == uw:
+			dyn_warn = "DURCHBRUCH JETZT! '%s' oeffnet sich als neuer Weg + Portal!" % dname
+			break
+		elif idx + 1 >= aw and idx + 1 < uw and dyn_warn == "":
+			dyn_warn = "WEG-WARNUNG: In Welle %d bricht '%s' auf (roter Riss auf Karte)!" % [uw, dname]
 	var p_plan := get_wave_portal_plan(idx)
 	return {
 		"wave_num": idx + 1,
@@ -1681,6 +1803,7 @@ func get_wave_intel(wave_zero_idx: int) -> Dictionary:
 		"units": units,
 		"portal_label": str(p_plan.get("label", "")),
 		"active_portals": p_plan.get("active", [0]),
+		"dynamic_warning": dyn_warn,
 	}
 
 

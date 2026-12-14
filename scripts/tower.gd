@@ -19,6 +19,10 @@ var rune_dmg_mult := 1.0
 var rune_speed_mult := 1.0
 var rune_range_mult := 1.0
 
+var elevation_tier := 0
+var elev_dmg_mult := 1.0
+var elev_range_mult := 1.0
+
 var buff_speed_mult := 1.0
 var buff_dmg_mult := 1.0
 
@@ -109,13 +113,20 @@ func set_rune_bonus(rtype: String) -> void:
 	_update_range_visual()
 
 
+func set_elevation_tier(tier: int) -> void:
+	elevation_tier = maxi(0, tier)
+	elev_dmg_mult = 1.0 + 0.10 * float(elevation_tier)
+	elev_range_mult = 1.0 + 0.12 * float(elevation_tier)
+	_update_range_visual()
+
+
 func get_damage() -> float:
 	var def := TowerData.get_def(tower_id)
 	var base := float(def["damage"])
 	var pt := str(def.get("proj_type", ""))
 	var is_magic := float(def.get("armor_pierce", 0.0)) >= 0.85 or pt in ["arcane_orb", "chain_lightning", "frost_nova", "banish_beam", "holy_bolt", "fire_bomb"]
 	var mag_mult := mutator_magic_bonus if is_magic else 1.0
-	return base * (1.0 + 0.22 * float(overcharge_rank)) * buff_dmg_mult * rune_dmg_mult * mutator_dmg_mult * mag_mult
+	return base * (1.0 + 0.22 * float(overcharge_rank)) * buff_dmg_mult * rune_dmg_mult * elev_dmg_mult * mutator_dmg_mult * mag_mult
 
 
 func get_attack_rate() -> float:
@@ -125,7 +136,7 @@ func get_attack_rate() -> float:
 
 func get_range() -> float:
 	var base := float(TowerData.get_def(tower_id)["range"])
-	return (base + 0.65 * float(overcharge_rank)) * rune_range_mult * mutator_range_mult
+	return (base + 0.65 * float(overcharge_rank)) * rune_range_mult * elev_range_mult * mutator_range_mult
 
 
 func is_buffed() -> bool:

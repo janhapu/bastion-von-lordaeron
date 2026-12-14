@@ -3,6 +3,7 @@ extends Node3D
 
 const TILE_SIZE := 3.0
 const PLATEAU_Y := 0.36
+const ELEV_STEP := 1.80
 
 enum TileType {
 	GRASS,
@@ -24,9 +25,12 @@ var citadels_list: Array[Vector2i] = []
 var rune_tiles: Dictionary = {}
 var obstacle_cells: Dictionary = {}
 var _bank_coord := Vector2i(17, 5)
+var _cur_level_def: Dictionary = {}
 
 var tile_grid: Array = []
 var buildable_grid: Array = []
+var elevation_grid: Array = []
+var max_elevation_tier := 0
 var road_cells: Dictionary = {}
 var river_cells: Dictionary = {}
 var world_paths: Array = []
@@ -35,6 +39,21 @@ var total_path_lengths: Array[float] = []
 
 var build_grid_overlay: Node3D
 var _tile_overlays: Dictionary = {}
+var _build_overlay_visible := false
+var _road_mesh_node: MeshInstance3D
+var _grass_mesh_node: MeshInstance3D
+var _cliff_mesh_node: MeshInstance3D
+var _pegs_root: Node3D
+var _bridges_root: Node3D
+var _bridged_cells: Dictionary = {}
+var _scenic_props_by_tile: Dictionary = {}
+
+var _dynamic_defs: Array = []
+var _announced_dyn: Dictionary = {}
+var _activated_dyn: Dictionary = {}
+var _pending_path_visuals: Dictionary = {}
+var announced_dynamic_tiles: Dictionary = {}
+
 var _mat_grass: ShaderMaterial
 var _mat_road: ShaderMaterial
 var _mat_cliff: StandardMaterial3D
@@ -52,6 +71,8 @@ func clear_map() -> void:
 		c.queue_free()
 	tile_grid.clear()
 	buildable_grid.clear()
+	elevation_grid.clear()
+	max_elevation_tier = 0
 	road_cells.clear()
 	river_cells.clear()
 	citadels_list.clear()
@@ -67,14 +88,30 @@ func clear_map() -> void:
 	_portal_rings.clear()
 	_portal_positions.clear()
 	active_portals.clear()
+	_dynamic_defs = []
+	_announced_dyn.clear()
+	_activated_dyn.clear()
+	_pending_path_visuals.clear()
+	announced_dynamic_tiles.clear()
+	_bridged_cells.clear()
+	_scenic_props_by_tile.clear()
+	_cur_level_def = {}
 	build_grid_overlay = null
+	_build_overlay_visible = false
+	_road_mesh_node = null
+	_grass_mesh_node = null
+	_cliff_mesh_node = null
+	_pegs_root = null
+	_bridges_root = null
 
 
 func build_map(level_def: Dictionary) -> void:
 	clear_map()
+	_cur_level_def = level_def
 	grid_w = int(level_def["grid_w"])
 	grid_h = int(level_def["grid_h"])
-	paths = level_def["paths"]
+	paths = (level_def["paths"] as Array).duplicate()
+	_dynamic_defs = (level_def.get("dynamic_paths", []) as Array).duplicate()
 	river_cols.clear()
 	for rc in level_def.get("river_cols", []):
 		river_cols.append(int(rc))
@@ -96,10 +133,40 @@ func build_map(level_def: Dictionary) -> void:
 
 	_init_grid()
 	_load_materials()
-	_build_terrain_meshes()
-	_build_river_and_bridges()
+	_build_river_bed_and_water()
+	_rebuild_terrain_meshes()
 	_build_landmarks_and_foliage()
-	_build_tactical_overlay()
+	_rebuild_tactical_overlay()
+
+
+func get_tile_elevation(g: Vector2i) -> int:
+	if not is_in_bounds(g) or g.y >= elevation_grid.size():
+		return 0
+	return int(elevation_grid[g.y][g.x])
+
+
+func get_road_y(g: Vector2i) -> float:
+	return float(get_tile_elevation(g)) * ELEV_STEP
+
+
+func get_surface_y(g: Vector2i) -> float:
+	return PLATEAU_Y + float(get_tile_elevation(g)) * ELEV_STEP
+
+
+func has_multi_elevation() -> bool:
+	return max_elevation_tier > 0
+
+
+func get_dynamic_path_defs() -> Array:
+	return _dynamic_defs
+
+
+func is_dynamic_path_announced(dyn_idx: int) -> bool:
+	return _announced_dyn.has(dyn_idx)
+
+
+func is_dynamic_path_activated(dyn_idx: int) -> bool:
+	return _activated_dyn.has(dyn_idx)
 
 
 func get_rune_at(g: Vector2i) -> String:
@@ -107,7 +174,7 @@ func get_rune_at(g: Vector2i) -> String:
 
 
 func get_bank_world() -> Vector3:
-	return tile_to_world(_bank_coord.x, _bank_coord.y, PLATEAU_Y)
+	return tile_to_world(_bank_coord.x, _bank_coord.y, get_surface_y(_bank_coord))
 
 
 func tile_to_world(gx: int, gz: int, y: float = 0.0) -> Vector3:
@@ -135,6 +202,7 @@ func get_tile_type(g: Vector2i) -> int:
 
 
 func set_build_overlay_visible(visible_flag: bool) -> void:
+	_build_overlay_visible = visible_flag
 	if build_grid_overlay:
 		build_grid_overlay.visible = visible_flag
 
@@ -187,20 +255,111 @@ func get_path_position(path_idx: int, dist: float) -> Dictionary:
 			var a := wps[i]
 			var b := wps[i + 1]
 			var t := clampf(d / maxf(0.001, seg_len), 0.0, 1.0)
-			return {"pos": a.lerp(b, t), "dir": (b - a).normalized()}
+			var raw_dir := b - a
+			raw_dir.y *= 0.32
+			return {"pos": a.lerp(b, t), "dir": raw_dir.normalized()}
 		d -= seg_len
 	return {"pos": wps[wps.size() - 1], "dir": Vector3.RIGHT}
+
+
+func _expand_path_tiles(path_arr: Array) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for i in range(path_arr.size() - 1):
+		var a: Vector2i = path_arr[i]
+		var b: Vector2i = path_arr[i + 1]
+		var step := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+		var cur := a
+		while true:
+			if cells.is_empty() or cells[cells.size() - 1] != cur:
+				cells.append(cur)
+			if cur == b:
+				break
+			cur += step
+	return cells
+
+
+func _is_road_like(t: int) -> bool:
+	return t == TileType.ROAD or t == TileType.SPAWN or t == TileType.CITADEL or t == TileType.BRIDGE
+
+
+func _compute_road_corner_heights(x: int, z: int) -> Array[float]:
+	var g := Vector2i(x, z)
+	var base_e := get_tile_elevation(g)
+	var base_y := float(base_e) * ELEV_STEP
+	var y_nw := base_y
+	var y_ne := base_y
+	var y_se := base_y
+	var y_sw := base_y
+
+	# Raise shared edge corners when an adjacent road-like tile is higher -> seamless 3D ramp!
+	if x + 1 < grid_w and _is_road_like(tile_grid[z][x + 1]):
+		var ne := get_tile_elevation(Vector2i(x + 1, z))
+		if ne > base_e:
+			var ny := float(ne) * ELEV_STEP
+			y_ne = maxf(y_ne, ny)
+			y_se = maxf(y_se, ny)
+	if x - 1 >= 0 and _is_road_like(tile_grid[z][x - 1]):
+		var we := get_tile_elevation(Vector2i(x - 1, z))
+		if we > base_e:
+			var wy := float(we) * ELEV_STEP
+			y_nw = maxf(y_nw, wy)
+			y_sw = maxf(y_sw, wy)
+	if z + 1 < grid_h and _is_road_like(tile_grid[z + 1][x]):
+		var se := get_tile_elevation(Vector2i(x, z + 1))
+		if se > base_e:
+			var sy := float(se) * ELEV_STEP
+			y_sw = maxf(y_sw, sy)
+			y_se = maxf(y_se, sy)
+	if z - 1 >= 0 and _is_road_like(tile_grid[z - 1][x]):
+		var nne := get_tile_elevation(Vector2i(x, z - 1))
+		if nne > base_e:
+			var nny := float(nne) * ELEV_STEP
+			y_nw = maxf(y_nw, nny)
+			y_ne = maxf(y_ne, nny)
+	return [y_nw, y_ne, y_se, y_sw]
+
+
+func _get_road_center_y(g: Vector2i) -> float:
+	if not is_in_bounds(g):
+		return 0.0
+	var corners := _compute_road_corner_heights(g.x, g.y)
+	return (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25
+
+
+func _append_world_path(path_arr: Array) -> void:
+	var cells := _expand_path_tiles(path_arr)
+	var wps := PackedVector3Array()
+	var lens := PackedFloat32Array()
+	var tot := 0.0
+	for i in range(cells.size()):
+		var c: Vector2i = cells[i]
+		var wp := tile_to_world(c.x, c.y, _get_road_center_y(c) + 0.04)
+		if i == 0 and cells.size() > 1:
+			var next_c: Vector2i = cells[1]
+			var step_dir := Vector2i(signi(next_c.x - c.x), signi(next_c.y - c.y))
+			wp -= Vector3(float(step_dir.x), 0.0, float(step_dir.y)) * 0.35
+		wps.append(wp)
+	for i in range(wps.size() - 1):
+		var seg := wps[i].distance_to(wps[i + 1])
+		lens.append(seg)
+		tot += seg
+	world_paths.append(wps)
+	path_lengths_list.append(lens)
+	total_path_lengths.append(tot)
 
 
 func _init_grid() -> void:
 	for z in range(grid_h):
 		var row := []
 		var brow := []
+		var erow := []
 		for x in range(grid_w):
 			row.append(TileType.GRASS)
 			brow.append(false)
+			erow.append(0)
 		tile_grid.append(row)
 		buildable_grid.append(brow)
+		elevation_grid.append(erow)
 
 	for rcol in river_cols:
 		if rcol > 0 and rcol < grid_w - 1:
@@ -214,22 +373,26 @@ func _init_grid() -> void:
 				tile_grid[rrow][x] = TileType.RIVER
 				river_cells[Vector2i(x, rrow)] = true
 
-	# Carve all paths (1 to 6 paths)
+	# Apply multi-elevation terrace rectangles (river tiles remain at valley floor 0)
+	for edef in _cur_level_def.get("elevations", []):
+		var r: Rect2i = edef["rect"]
+		var lvl := clampi(int(edef.get("level", 1)), 0, 2)
+		var x_end := mini(grid_w, r.position.x + r.size.x)
+		var z_end := mini(grid_h, r.position.y + r.size.y)
+		for z in range(maxi(0, r.position.y), z_end):
+			for x in range(maxi(0, r.position.x), x_end):
+				if tile_grid[z][x] != TileType.RIVER:
+					elevation_grid[z][x] = maxi(int(elevation_grid[z][x]), lvl)
+					max_elevation_tier = maxi(max_elevation_tier, lvl)
+
+	# Carve all initial paths
 	for path_arr in paths:
-		for i in range(path_arr.size() - 1):
-			var a: Vector2i = path_arr[i]
-			var b: Vector2i = path_arr[i + 1]
-			var step := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
-			var cur := a
-			while true:
-				if river_cells.has(cur):
-					tile_grid[cur.y][cur.x] = TileType.BRIDGE
-				else:
-					tile_grid[cur.y][cur.x] = TileType.ROAD
-				road_cells[cur] = true
-				if cur == b:
-					break
-				cur += step
+		for cur in _expand_path_tiles(path_arr):
+			if river_cells.has(cur):
+				tile_grid[cur.y][cur.x] = TileType.BRIDGE
+			else:
+				tile_grid[cur.y][cur.x] = TileType.ROAD
+			road_cells[cur] = true
 
 	# Landmarks: Portals at start of every path, Citadels at every goal
 	for path_arr in paths:
@@ -245,7 +408,7 @@ func _init_grid() -> void:
 
 	_bank_coord = _pick_bank_coord()
 
-	# Border scenic forest/cliff rim (skip near portals, citadels, runes, and bank landmark)
+	# Border scenic forest/cliff rim (skip near portals, citadels, runes, dynamic path spawns, and bank landmark)
 	for z in range(grid_h):
 		for x in range(grid_w):
 			if (x == 0 or x == grid_w - 1 or z == 0 or z == grid_h - 1) and tile_grid[z][x] == TileType.GRASS:
@@ -262,6 +425,14 @@ func _init_grid() -> void:
 						if maxi(absi(c.x - sp.x), absi(c.y - sp.y)) <= 1:
 							near_landmark = true
 							break
+				if not near_landmark:
+					for ddef in _dynamic_defs:
+						var dpath: Array = ddef.get("path", [])
+						if not dpath.is_empty():
+							var dsp: Vector2i = dpath[0]
+							if maxi(absi(c.x - dsp.x), absi(c.y - dsp.y)) <= 1:
+								near_landmark = true
+								break
 				if not near_landmark:
 					tile_grid[z][x] = TileType.SCENIC
 
@@ -281,26 +452,9 @@ func _init_grid() -> void:
 						break
 			buildable_grid[z][x] = near_road
 
-	# Build world waypoints for each path
+	# Build per-tile world waypoints for every initial path
 	for path_arr in paths:
-		var wps := PackedVector3Array()
-		var lens := PackedFloat32Array()
-		var tot := 0.0
-		for i in range(path_arr.size()):
-			var c: Vector2i = path_arr[i]
-			var wp := tile_to_world(c.x, c.y, 0.02)
-			if i == 0 and path_arr.size() > 1:
-				var next_c: Vector2i = path_arr[1]
-				var step_dir := Vector2i(signi(next_c.x - c.x), signi(next_c.y - c.y))
-				wp -= Vector3(float(step_dir.x), 0.0, float(step_dir.y)) * 0.4
-			wps.append(wp)
-		for i in range(wps.size() - 1):
-			var seg := wps[i].distance_to(wps[i + 1])
-			lens.append(seg)
-			tot += seg
-		world_paths.append(wps)
-		path_lengths_list.append(lens)
-		total_path_lengths.append(tot)
+		_append_world_path(path_arr)
 
 
 func _pick_bank_coord() -> Vector2i:
@@ -354,7 +508,7 @@ func _load_materials() -> void:
 	_mat_cliff.uv1_triplanar = true
 
 
-func _build_terrain_meshes() -> void:
+func _build_river_bed_and_water() -> void:
 	var river_floor := MeshInstance3D.new()
 	var floor_box := BoxMesh.new()
 	floor_box.size = Vector3(grid_w * TILE_SIZE + 160.0, 0.6, grid_h * TILE_SIZE + 160.0)
@@ -367,6 +521,76 @@ func _build_terrain_meshes() -> void:
 	river_floor.position = Vector3(grid_w * TILE_SIZE * 0.5, -0.95, grid_h * TILE_SIZE * 0.5)
 	add_child(river_floor)
 
+	var water_shader := load("res://shaders/water.gdshader")
+	_bridges_root = Node3D.new()
+	_bridges_root.name = "BridgesRoot"
+	add_child(_bridges_root)
+
+	for rcol in river_cols:
+		var water_mesh := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(TILE_SIZE * 1.06, grid_h * TILE_SIZE + 160.0)
+		plane.subdivide_width = 6
+		plane.subdivide_depth = 48
+		water_mesh.mesh = plane
+		var water_mat := ShaderMaterial.new()
+		water_mat.shader = water_shader
+		water_mat.set_shader_parameter("shallow_color", _biome.get("water_shallow", Color(0.10, 0.44, 0.54, 0.86)))
+		water_mat.set_shader_parameter("deep_color", _biome.get("water_deep", Color(0.04, 0.19, 0.35, 0.95)))
+		water_mat.set_shader_parameter("foam_color", _biome.get("water_foam", Color(0.84, 0.94, 0.98, 0.88)))
+		water_mat.set_shader_parameter("wave_speed", float(_biome.get("water_speed", 0.72)))
+		water_mesh.material_override = water_mat
+		water_mesh.position = Vector3((float(rcol) + 0.5) * TILE_SIZE, -0.22, grid_h * TILE_SIZE * 0.5)
+		add_child(water_mesh)
+
+		for z in range(grid_h):
+			if tile_grid[z][rcol] == TileType.BRIDGE:
+				_spawn_bridge_if_needed(Vector2i(rcol, z))
+
+	for rrow in river_rows:
+		var h_water := MeshInstance3D.new()
+		var h_plane := PlaneMesh.new()
+		h_plane.size = Vector2(TILE_SIZE * 1.06, grid_w * TILE_SIZE + 160.0)
+		h_plane.subdivide_width = 6
+		h_plane.subdivide_depth = 48
+		h_water.mesh = h_plane
+		var h_mat := ShaderMaterial.new()
+		h_mat.shader = water_shader
+		h_mat.set_shader_parameter("shallow_color", _biome.get("water_shallow", Color(0.10, 0.44, 0.54, 0.86)))
+		h_mat.set_shader_parameter("deep_color", _biome.get("water_deep", Color(0.04, 0.19, 0.35, 0.95)))
+		h_mat.set_shader_parameter("foam_color", _biome.get("water_foam", Color(0.84, 0.94, 0.98, 0.88)))
+		h_mat.set_shader_parameter("wave_speed", float(_biome.get("water_speed", 0.72)))
+		h_water.material_override = h_mat
+		h_water.rotation.y = PI * 0.5
+		h_water.position = Vector3(grid_w * TILE_SIZE * 0.5, -0.22, (float(rrow) + 0.5) * TILE_SIZE)
+		add_child(h_water)
+
+		for x in range(grid_w):
+			var bkey := Vector2i(x, rrow)
+			if tile_grid[rrow][x] == TileType.BRIDGE:
+				_spawn_bridge_if_needed(bkey)
+
+
+func _spawn_bridge_if_needed(bkey: Vector2i) -> void:
+	if _bridged_cells.has(bkey) or not is_instance_valid(_bridges_root):
+		return
+	var bridge_scene := load("res://assets/models/env/bridge.glb") as PackedScene
+	if not bridge_scene:
+		return
+	var bridge := bridge_scene.instantiate()
+	bridge.position = tile_to_world(bkey.x, bkey.y, 0.08)
+	if bkey.y in river_rows and not (bkey.x in river_cols):
+		bridge.rotation.y = PI * 0.5
+	bridge.scale = Vector3(0.62, 0.72, 1.05)
+	_bridges_root.add_child(bridge)
+	_bridged_cells[bkey] = true
+
+
+func _rebuild_terrain_meshes() -> void:
+	for n in [_road_mesh_node, _grass_mesh_node, _cliff_mesh_node, _pegs_root]:
+		if is_instance_valid(n):
+			n.queue_free()
+
 	var st_road := SurfaceTool.new()
 	st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st_grass := SurfaceTool.new()
@@ -374,52 +598,88 @@ func _build_terrain_meshes() -> void:
 	var st_cliff := SurfaceTool.new()
 	st_cliff.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Outer grass skirt beyond playable map (wide enough for full-map view on 28x20)
-	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, -80.0), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, 0.0))
-	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, grid_h * TILE_SIZE), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, grid_h * TILE_SIZE + 80.0))
-	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, 0.0), Vector3(0.0, PLATEAU_Y, grid_h * TILE_SIZE))
-	_add_quad(st_grass, Vector3(grid_w * TILE_SIZE, PLATEAU_Y, 0.0), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, grid_h * TILE_SIZE))
+	# Outer grass skirt beyond playable map (level 0 height PLATEAU_Y)
+	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, -80.0), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, 0.0), Color.WHITE)
+	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, grid_h * TILE_SIZE), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, grid_h * TILE_SIZE + 80.0), Color.WHITE)
+	_add_quad(st_grass, Vector3(-80.0, PLATEAU_Y, 0.0), Vector3(0.0, PLATEAU_Y, grid_h * TILE_SIZE), Color.WHITE)
+	_add_quad(st_grass, Vector3(grid_w * TILE_SIZE, PLATEAU_Y, 0.0), Vector3(grid_w * TILE_SIZE + 80.0, PLATEAU_Y, grid_h * TILE_SIZE), Color.WHITE)
 
 	for z in range(grid_h):
 		for x in range(grid_w):
+			var g := Vector2i(x, z)
 			var t: int = tile_grid[z][x]
 			var x0 := x * TILE_SIZE
 			var z0 := z * TILE_SIZE
 			var x1 := x0 + TILE_SIZE
 			var z1 := z0 + TILE_SIZE
 			if t == TileType.ROAD or t == TileType.SPAWN or t == TileType.CITADEL:
-				_add_quad(st_road, Vector3(x0, 0.0, z0), Vector3(x1, 0.0, z1))
+				var c := _compute_road_corner_heights(x, z) # [nw, ne, se, sw]
+				_add_sloped_quad(st_road, x0, x1, z0, z1, c[0], c[1], c[2], c[3])
+				# Ramp embankment skirts if road surface sits above a lower neighbor
+				var edge_defs := [
+					[Vector2i(1, 0), x1, z0, c[1], x1, z1, c[2]],
+					[Vector2i(-1, 0), x0, z1, c[3], x0, z0, c[0]],
+					[Vector2i(0, 1), x1, z1, c[2], x0, z1, c[3]],
+					[Vector2i(0, -1), x0, z0, c[0], x1, z0, c[1]],
+				]
+				for ed in edge_defs:
+					var d: Vector2i = ed[0]
+					var ng := g + d
+					var n_y := PLATEAU_Y
+					if is_in_bounds(ng):
+						var nt: int = tile_grid[ng.y][ng.x]
+						if nt == TileType.RIVER or nt == TileType.BRIDGE:
+							n_y = -0.65
+						elif _is_road_like(nt):
+							n_y = get_road_y(ng)
+						else:
+							n_y = get_surface_y(ng)
+					if maxf(float(ed[3]), float(ed[6])) > n_y + 0.05:
+						_add_sloped_wall(st_cliff, float(ed[1]), float(ed[2]), float(ed[3]), n_y, float(ed[4]), float(ed[5]), float(ed[6]), n_y)
 			elif t == TileType.GRASS or t == TileType.SCENIC:
-				_add_quad(st_grass, Vector3(x0, PLATEAU_Y, z0), Vector3(x1, PLATEAU_Y, z1))
+				var elev := get_tile_elevation(g)
+				var surf_y := get_surface_y(g)
+				var tint := Color.WHITE if elev == 0 else (Color(1.07, 1.09, 1.03) if elev == 1 else Color(1.15, 1.17, 1.09))
+				_add_quad(st_grass, Vector3(x0, surf_y, z0), Vector3(x1, surf_y, z1), tint)
 				var skirt_bottom := -0.65
 				for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 					var nx: int = x + dir.x
 					var nz: int = z + dir.y
-					var nt: int = TileType.SCENIC
-					if nx >= 0 and nx < grid_w and nz >= 0 and nz < grid_h:
-						nt = tile_grid[nz][nx]
-					if nt == TileType.ROAD or nt == TileType.RIVER or nt == TileType.BRIDGE or nt == TileType.SPAWN or nt == TileType.CITADEL:
-						var bottom := 0.0 if (nt != TileType.RIVER and nt != TileType.BRIDGE) else skirt_bottom
-						_add_wall(st_cliff, x0, z0, x1, z1, dir, PLATEAU_Y, bottom)
+					var ng := Vector2i(nx, nz)
+					var n_top := PLATEAU_Y
+					var is_river_adj := false
+					if is_in_bounds(ng):
+						var nt: int = tile_grid[nz][nx]
+						if nt == TileType.RIVER or nt == TileType.BRIDGE:
+							n_top = skirt_bottom
+							is_river_adj = true
+						elif _is_road_like(nt):
+							n_top = get_road_y(ng)
+						else:
+							n_top = get_surface_y(ng)
+					else:
+						n_top = PLATEAU_Y
+					if surf_y > n_top + 0.05 or (is_river_adj and surf_y > skirt_bottom + 0.05):
+						_add_wall(st_cliff, x0, z0, x1, z1, dir, surf_y, n_top)
 
-	var road_mesh := MeshInstance3D.new()
+	_road_mesh_node = MeshInstance3D.new()
 	st_road.generate_normals()
-	road_mesh.mesh = st_road.commit()
-	road_mesh.material_override = _mat_road
-	add_child(road_mesh)
+	_road_mesh_node.mesh = st_road.commit()
+	_road_mesh_node.material_override = _mat_road
+	add_child(_road_mesh_node)
 
-	var grass_mesh := MeshInstance3D.new()
+	_grass_mesh_node = MeshInstance3D.new()
 	st_grass.generate_normals()
-	grass_mesh.mesh = st_grass.commit()
-	grass_mesh.material_override = _mat_grass
-	add_child(grass_mesh)
+	_grass_mesh_node.mesh = st_grass.commit()
+	_grass_mesh_node.material_override = _mat_grass
+	add_child(_grass_mesh_node)
 
-	var cliff_mesh := MeshInstance3D.new()
+	_cliff_mesh_node = MeshInstance3D.new()
 	st_cliff.generate_normals()
-	cliff_mesh.mesh = st_cliff.commit()
-	cliff_mesh.material_override = _mat_cliff
-	cliff_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(cliff_mesh)
+	_cliff_mesh_node.mesh = st_cliff.commit()
+	_cliff_mesh_node.material_override = _mat_cliff
+	_cliff_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(_cliff_mesh_node)
 
 	# Batched MultiMesh corner pegs on buildable tiles (single draw call)
 	var peg_transforms: Array[Transform3D] = []
@@ -427,7 +687,8 @@ func _build_terrain_meshes() -> void:
 	for z in range(grid_h):
 		for x in range(grid_w):
 			if buildable_grid[z][x]:
-				var center := tile_to_world(x, z, PLATEAU_Y + 0.02)
+				var surf_y := get_surface_y(Vector2i(x, z))
+				var center := tile_to_world(x, z, surf_y + 0.02)
 				for ox in [-off, off]:
 					for oz in [-off, off]:
 						peg_transforms.append(Transform3D(Basis.IDENTITY, center + Vector3(ox, 0.0, oz)))
@@ -453,19 +714,33 @@ func _build_terrain_meshes() -> void:
 		pegs_mmi.multimesh = mm_pegs
 		pegs_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pegs_mmi)
+		_pegs_root = pegs_mmi
 
 
-func _add_quad(st: SurfaceTool, p0: Vector3, p1: Vector3) -> void:
+func _add_quad(st: SurfaceTool, p0: Vector3, p1: Vector3, col: Color = Color.WHITE) -> void:
 	var a := Vector3(p0.x, p0.y, p0.z)
 	var b := Vector3(p1.x, p0.y, p0.z)
 	var c := Vector3(p1.x, p0.y, p1.z)
 	var d := Vector3(p0.x, p0.y, p1.z)
-	st.set_uv(Vector2(0, 0)); st.add_vertex(a)
-	st.set_uv(Vector2(1, 0)); st.add_vertex(b)
-	st.set_uv(Vector2(1, 1)); st.add_vertex(c)
-	st.set_uv(Vector2(0, 0)); st.add_vertex(a)
-	st.set_uv(Vector2(1, 1)); st.add_vertex(c)
-	st.set_uv(Vector2(0, 1)); st.add_vertex(d)
+	st.set_color(col); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_color(col); st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+	st.set_color(col); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_color(col); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_color(col); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_color(col); st.set_uv(Vector2(0, 1)); st.add_vertex(d)
+
+
+func _add_sloped_quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y_nw: float, y_ne: float, y_se: float, y_sw: float) -> void:
+	var a := Vector3(x0, y_nw, z0)
+	var b := Vector3(x1, y_ne, z0)
+	var c := Vector3(x1, y_se, z1)
+	var d := Vector3(x0, y_sw, z1)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_color(Color.WHITE); st.set_uv(Vector2(0, 1)); st.add_vertex(d)
 
 
 func _add_wall(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, dir: Vector2i, y_top: float, y_bot: float) -> void:
@@ -489,67 +764,71 @@ func _add_wall(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, dir:
 	st.set_uv(Vector2(0, 1)); st.add_vertex(d)
 
 
-func _build_river_and_bridges() -> void:
-	var water_shader := load("res://shaders/water.gdshader")
-	var bridge_scene := load("res://assets/models/env/bridge.glb") as PackedScene
-	var bridged := {}
+func _add_sloped_wall(st: SurfaceTool, ax: float, az: float, ay_top: float, ay_bot: float, bx: float, bz: float, by_top: float, by_bot: float) -> void:
+	var a := Vector3(ax, ay_top, az)
+	var b := Vector3(bx, by_top, bz)
+	var c := Vector3(bx, by_bot, bz)
+	var d := Vector3(ax, ay_bot, az)
+	st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+	st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+	st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+	st.set_uv(Vector2(0, 1)); st.add_vertex(d)
 
-	for rcol in river_cols:
-		var water_mesh := MeshInstance3D.new()
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(TILE_SIZE * 1.06, grid_h * TILE_SIZE + 160.0)
-		plane.subdivide_width = 6
-		plane.subdivide_depth = 48
-		water_mesh.mesh = plane
-		var water_mat := ShaderMaterial.new()
-		water_mat.shader = water_shader
-		water_mat.set_shader_parameter("shallow_color", _biome.get("water_shallow", Color(0.10, 0.44, 0.54, 0.86)))
-		water_mat.set_shader_parameter("deep_color", _biome.get("water_deep", Color(0.04, 0.19, 0.35, 0.95)))
-		water_mat.set_shader_parameter("foam_color", _biome.get("water_foam", Color(0.84, 0.94, 0.98, 0.88)))
-		water_mat.set_shader_parameter("wave_speed", float(_biome.get("water_speed", 0.72)))
-		water_mesh.material_override = water_mat
-		water_mesh.position = Vector3((float(rcol) + 0.5) * TILE_SIZE, -0.22, grid_h * TILE_SIZE * 0.5)
-		add_child(water_mesh)
 
-		for z in range(grid_h):
-			if tile_grid[z][rcol] == TileType.BRIDGE:
-				var bridge := bridge_scene.instantiate()
-				bridge.position = tile_to_world(rcol, z, 0.08)
-				bridge.scale = Vector3(0.62, 0.72, 1.05)
-				add_child(bridge)
-				bridged[Vector2i(rcol, z)] = true
+func _spawn_portal_for_path(path_arr: Array, pop_anim: bool = false, add_light: bool = false) -> void:
+	var portal_scene := load("res://assets/models/env/dark_portal.glb") as PackedScene
+	var sp: Vector2i = path_arr[0]
+	var next_sp: Vector2i = path_arr[1] if path_arr.size() > 1 else sp + Vector2i(1, 0)
+	var pdir := Vector2i(signi(next_sp.x - sp.x), signi(next_sp.y - sp.y))
+	var rot_y := 0.0
+	if pdir.y > 0:
+		rot_y = -PI * 0.5
+	elif pdir.y < 0:
+		rot_y = PI * 0.5
+	elif pdir.x < 0:
+		rot_y = PI
+	var fwd := Vector3(float(pdir.x), 0.0, float(pdir.y))
+	var p_y := get_road_y(sp)
 
-	for rrow in river_rows:
-		var h_water := MeshInstance3D.new()
-		var h_plane := PlaneMesh.new()
-		h_plane.size = Vector2(TILE_SIZE * 1.06, grid_w * TILE_SIZE + 160.0)
-		h_plane.subdivide_width = 6
-		h_plane.subdivide_depth = 48
-		h_water.mesh = h_plane
-		var h_mat := ShaderMaterial.new()
-		h_mat.shader = water_shader
-		h_mat.set_shader_parameter("shallow_color", _biome.get("water_shallow", Color(0.10, 0.44, 0.54, 0.86)))
-		h_mat.set_shader_parameter("deep_color", _biome.get("water_deep", Color(0.04, 0.19, 0.35, 0.95)))
-		h_mat.set_shader_parameter("foam_color", _biome.get("water_foam", Color(0.84, 0.94, 0.98, 0.88)))
-		h_mat.set_shader_parameter("wave_speed", float(_biome.get("water_speed", 0.72)))
-		h_water.material_override = h_mat
-		h_water.rotation.y = PI * 0.5
-		h_water.position = Vector3(grid_w * TILE_SIZE * 0.5, -0.22, (float(rrow) + 0.5) * TILE_SIZE)
-		add_child(h_water)
+	var portal := portal_scene.instantiate()
+	portal.position = tile_to_world(sp.x, sp.y, p_y) - fwd * 0.3
+	portal.rotation.y = rot_y
+	portal.scale = Vector3(0.08, 0.08, 0.08) if pop_anim else Vector3(0.95, 0.95, 0.95)
+	add_child(portal)
+	if pop_anim:
+		var tw := create_tween()
+		tw.tween_property(portal, "scale", Vector3(0.95, 0.95, 0.95), 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-		for x in range(grid_w):
-			var bkey := Vector2i(x, rrow)
-			if tile_grid[rrow][x] == TileType.BRIDGE and not bridged.has(bkey):
-				var bridge := bridge_scene.instantiate()
-				bridge.position = tile_to_world(x, rrow, 0.08)
-				bridge.rotation.y = PI * 0.5
-				bridge.scale = Vector3(0.62, 0.72, 1.05)
-				add_child(bridge)
-				bridged[bkey] = true
+	var fel_ring_mesh := TorusMesh.new()
+	fel_ring_mesh.inner_radius = 1.02
+	fel_ring_mesh.outer_radius = 1.24
+	var p_ring_mat := StandardMaterial3D.new()
+	p_ring_mat.albedo_color = Color(0.24, 0.98, 0.36)
+	p_ring_mat.emission_enabled = true
+	p_ring_mat.emission = Color(0.20, 0.96, 0.32)
+	p_ring_mat.emission_energy_multiplier = 2.0
+	p_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var fel_ring := MeshInstance3D.new()
+	fel_ring.mesh = fel_ring_mesh
+	fel_ring.material_override = p_ring_mat
+	fel_ring.position = tile_to_world(sp.x, sp.y, p_y + 0.08)
+	add_child(fel_ring)
+	_portal_rings.append(fel_ring)
+	_portal_positions.append(tile_to_world(sp.x, sp.y, p_y))
+
+	if add_light:
+		var fel_light := OmniLight3D.new()
+		fel_light.light_color = Color(0.18, 0.95, 0.28)
+		fel_light.light_energy = 2.0
+		fel_light.omni_range = 8.5
+		fel_light.position = portal.position + fwd * 1.4 + Vector3(0.0, 2.6, 0.0)
+		add_child(fel_light)
 
 
 func _build_landmarks_and_foliage() -> void:
-	var portal_scene := load("res://assets/models/env/dark_portal.glb") as PackedScene
 	var castle_scene := load("res://assets/models/env/castle.glb") as PackedScene
 	var pine1_scene := load("res://assets/models/env/pine_1.glb") as PackedScene
 	var pine2_scene := load("res://assets/models/env/pine_2.glb") as PackedScene
@@ -560,54 +839,12 @@ func _build_landmarks_and_foliage() -> void:
 	var banner_scene := load("res://assets/models/env/alliance_banner.glb") as PackedScene
 	var vault_scene := load("res://assets/models/towers/gold_vault_tower.glb") as PackedScene
 
-	# Dark Portal at EVERY path spawn (oriented toward initial path direction, OmniLight capped for WebGL2)
-	var fel_ring_mesh := TorusMesh.new()
-	fel_ring_mesh.inner_radius = 1.02
-	fel_ring_mesh.outer_radius = 1.24
-	var fel_ring_mat := StandardMaterial3D.new()
-	fel_ring_mat.albedo_color = Color(0.24, 0.98, 0.36)
-	fel_ring_mat.emission_enabled = true
-	fel_ring_mat.emission = Color(0.20, 0.96, 0.32)
-	fel_ring_mat.emission_energy_multiplier = 2.0
-	fel_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
 	var portal_lights_left := maxi(1, 5 - citadels_list.size())
 	for path_arr in paths:
-		var sp: Vector2i = path_arr[0]
-		var next_sp: Vector2i = path_arr[1] if path_arr.size() > 1 else sp + Vector2i(1, 0)
-		var pdir := Vector2i(signi(next_sp.x - sp.x), signi(next_sp.y - sp.y))
-		var rot_y := 0.0
-		if pdir.y > 0:
-			rot_y = -PI * 0.5
-		elif pdir.y < 0:
-			rot_y = PI * 0.5
-		elif pdir.x < 0:
-			rot_y = PI
-		var fwd := Vector3(float(pdir.x), 0.0, float(pdir.y))
-
-		var portal := portal_scene.instantiate()
-		portal.position = tile_to_world(sp.x, sp.y, 0.0) - fwd * 0.3
-		portal.rotation.y = rot_y
-		portal.scale = Vector3(0.95, 0.95, 0.95)
-		add_child(portal)
-
-		var p_ring_mat := fel_ring_mat.duplicate() as StandardMaterial3D
-		var fel_ring := MeshInstance3D.new()
-		fel_ring.mesh = fel_ring_mesh
-		fel_ring.material_override = p_ring_mat
-		fel_ring.position = tile_to_world(sp.x, sp.y, 0.08)
-		add_child(fel_ring)
-		_portal_rings.append(fel_ring)
-		_portal_positions.append(tile_to_world(sp.x, sp.y, 0.0))
-
-		if portal_lights_left > 0:
+		var do_light := portal_lights_left > 0
+		if do_light:
 			portal_lights_left -= 1
-			var fel_light := OmniLight3D.new()
-			fel_light.light_color = Color(0.18, 0.95, 0.28)
-			fel_light.light_energy = 2.0
-			fel_light.omni_range = 8.5
-			fel_light.position = portal.position + fwd * 1.4 + Vector3(0.0, 2.6, 0.0)
-			add_child(fel_light)
+		_spawn_portal_for_path(path_arr, false, do_light)
 
 	var all_p: Array[int] = []
 	for pi in range(paths.size()):
@@ -629,9 +866,11 @@ func _build_landmarks_and_foliage() -> void:
 		elif in_dir == Vector2i(0, 1):
 			c_rot = 0.0
 		var in_v := Vector3(float(in_dir.x), 0.0, float(in_dir.y))
+		var cit_road_y := get_road_y(cit)
+		var cit_surf_y := get_surface_y(cit)
 
 		var castle := castle_scene.instantiate()
-		castle.position = tile_to_world(cit.x, cit.y, 0.0) - in_v * 0.55
+		castle.position = tile_to_world(cit.x, cit.y, cit_road_y) - in_v * 0.55
 		castle.scale = Vector3(3.6, 3.6, 3.6) if citadels_list.size() > 1 else Vector3(3.8, 3.8, 3.8)
 		castle.rotation.y = c_rot
 		add_child(castle)
@@ -646,7 +885,7 @@ func _build_landmarks_and_foliage() -> void:
 		var perp := Vector3(-in_v.z, 0.0, in_v.x)
 		for side_sign in [-2.6, 2.6]:
 			var b := banner_scene.instantiate()
-			b.position = tile_to_world(cit.x, cit.y, PLATEAU_Y) + in_v * 1.6 + perp * side_sign
+			b.position = tile_to_world(cit.x, cit.y, cit_surf_y) + in_v * 1.6 + perp * side_sign
 			b.rotation.y = c_rot + PI * 0.5
 			add_child(b)
 
@@ -668,9 +907,10 @@ func _build_landmarks_and_foliage() -> void:
 		var rk_obs := rock_lg_scene.instantiate()
 		var sc_o := 0.56
 		rk_obs.scale = Vector3(sc_o, sc_o * 1.15, sc_o)
-		rk_obs.position = tile_to_world(oc.x, oc.y, PLATEAU_Y - 0.08)
+		rk_obs.position = tile_to_world(oc.x, oc.y, get_surface_y(oc) - 0.08)
 		rk_obs.rotation.y = float((oc.x * 7 + oc.y * 13) % 6)
 		add_child(rk_obs)
+		_scenic_props_by_tile[oc] = rk_obs
 
 	# Power Rune beacons on tactical build tiles
 	if not rune_tiles.is_empty():
@@ -696,6 +936,7 @@ func _build_landmarks_and_foliage() -> void:
 		var idx := 0
 		for rpos in rune_tiles.keys():
 			var rtype: String = rune_tiles[rpos]
+			var r_surf_y := get_surface_y(rpos)
 			var rcol := _get_rune_color(rtype)
 			var rmat := StandardMaterial3D.new()
 			rmat.albedo_color = rcol
@@ -715,17 +956,17 @@ func _build_landmarks_and_foliage() -> void:
 			var r_ring := MeshInstance3D.new()
 			r_ring.mesh = rune_ring_mesh
 			r_ring.material_override = rmat
-			r_ring.position = tile_to_world(rpos.x, rpos.y, PLATEAU_Y + 0.06)
+			r_ring.position = tile_to_world(rpos.x, rpos.y, r_surf_y + 0.06)
 			add_child(r_ring)
 
 			var r_disc := MeshInstance3D.new()
 			r_disc.mesh = rune_disc_mesh
 			r_disc.material_override = disc_mat
-			r_disc.position = tile_to_world(rpos.x, rpos.y, PLATEAU_Y + 0.03)
+			r_disc.position = tile_to_world(rpos.x, rpos.y, r_surf_y + 0.03)
 			add_child(r_disc)
 
 			var gem_pivot := Node3D.new()
-			var gem_base_y := PLATEAU_Y + 0.66
+			var gem_base_y := r_surf_y + 0.66
 			gem_pivot.position = tile_to_world(rpos.x, rpos.y, gem_base_y)
 			add_child(gem_pivot)
 
@@ -752,7 +993,7 @@ func _build_landmarks_and_foliage() -> void:
 			lbl.shaded = false
 			lbl.render_priority = 4
 			lbl.outline_render_priority = 3
-			var lbl_base_y := PLATEAU_Y + 1.38
+			var lbl_base_y := r_surf_y + 1.38
 			lbl.position = tile_to_world(rpos.x, rpos.y, lbl_base_y)
 			add_child(lbl)
 
@@ -772,15 +1013,21 @@ func _build_landmarks_and_foliage() -> void:
 			idx += 1
 
 	# Roadside lanterns at path turns
+	var dyn_reserved := {}
+	for ddef in _dynamic_defs:
+		for dt in _expand_path_tiles(ddef.get("path", [])):
+			dyn_reserved[dt] = true
+
 	var lantern_count := 0
 	for path_arr in paths:
 		for i in range(1, path_arr.size() - 1):
 			var c: Vector2i = path_arr[i]
 			var spot := Vector2i(clampi(c.x + 1, 1, grid_w - 2), clampi(c.y + 1, 1, grid_h - 2))
-			if tile_grid[spot.y][spot.x] == TileType.GRASS and not buildable_grid[spot.y][spot.x] and lantern_count < 8:
+			if tile_grid[spot.y][spot.x] == TileType.GRASS and not buildable_grid[spot.y][spot.x] and not dyn_reserved.has(spot) and lantern_count < 8:
 				var lp := lantern_scene.instantiate()
-				lp.position = tile_to_world(spot.x, spot.y, PLATEAU_Y)
+				lp.position = tile_to_world(spot.x, spot.y, get_surface_y(spot))
 				add_child(lp)
+				_scenic_props_by_tile[spot] = lp
 				lantern_count += 1
 
 	# Scenic trees & boulders (kept light for smooth WebGL2 framerate on large maps)
@@ -788,11 +1035,12 @@ func _build_landmarks_and_foliage() -> void:
 	rng.seed = 42077 + grid_w * 31
 	for z in range(grid_h):
 		for x in range(grid_w):
+			var g := Vector2i(x, z)
 			var t: int = tile_grid[z][x]
-			if t == TileType.SCENIC:
+			if t == TileType.SCENIC and not dyn_reserved.has(g):
 				if (x + z) % 2 == 1 and rng.randf() < 0.45:
 					continue
-				var base_pos := tile_to_world(x, z, PLATEAU_Y)
+				var base_pos := tile_to_world(x, z, get_surface_y(g))
 				var pick := rng.randi() % 3
 				var tree: Node3D
 				if pick == 0:
@@ -810,6 +1058,7 @@ func _build_landmarks_and_foliage() -> void:
 				tree.position = base_pos + Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4))
 				tree.rotation.y = rng.randf_range(0.0, TAU)
 				add_child(tree)
+				_scenic_props_by_tile[g] = tree
 			elif t == TileType.RIVER and tile_grid[z][x] != TileType.BRIDGE:
 				if rng.randf() < 0.42:
 					var rk := rock1_scene.instantiate()
@@ -835,15 +1084,24 @@ func _build_landmarks_and_foliage() -> void:
 		var too_close := pos.distance_to(bank_world) < 4.5
 		if not too_close:
 			for cit in citadels_list:
-				if pos.distance_to(tile_to_world(cit.x, cit.y, PLATEAU_Y)) < 6.4:
+				if pos.distance_to(tile_to_world(cit.x, cit.y, get_surface_y(cit))) < 6.4:
 					too_close = true
 					break
 		if not too_close:
 			for path_arr in paths:
-				var ppos := tile_to_world(path_arr[0].x, path_arr[0].y, PLATEAU_Y)
+				var sp0: Vector2i = path_arr[0]
+				var ppos := tile_to_world(sp0.x, sp0.y, get_surface_y(sp0))
 				if pos.distance_to(ppos) < 5.0:
 					too_close = true
 					break
+		if not too_close:
+			for ddef in _dynamic_defs:
+				var dpath: Array = ddef.get("path", [])
+				if not dpath.is_empty():
+					var dsp0: Vector2i = dpath[0]
+					if pos.distance_to(tile_to_world(dsp0.x, dsp0.y, get_surface_y(dsp0))) < 5.2:
+						too_close = true
+						break
 		if too_close:
 			continue
 		var tree := (pine1_scene if i % 2 == 0 else pine2_scene).instantiate()
@@ -881,7 +1139,7 @@ func _build_meadow_foliage(rng: RandomNumberGenerator) -> void:
 			continue
 		if buildable_grid[gz][gx] and rng.randf() < 0.55:
 			continue
-		var wp := tile_to_world(gx, gz, PLATEAU_Y)
+		var wp := tile_to_world(gx, gz, get_surface_y(Vector2i(gx, gz)))
 		var jx := rng.randf_range(-1.15, 1.15)
 		var jz := rng.randf_range(-1.15, 1.15)
 		var rot := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
@@ -928,14 +1186,18 @@ func _build_meadow_foliage(rng: RandomNumberGenerator) -> void:
 	mmi.name = "MeadowFoliage"
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.custom_aabb = AABB(Vector3(-4.0, -1.0, -4.0), Vector3(grid_w * TILE_SIZE + 8.0, 6.0, grid_h * TILE_SIZE + 8.0))
+	mmi.custom_aabb = AABB(Vector3(-4.0, -1.0, -4.0), Vector3(grid_w * TILE_SIZE + 8.0, 10.0, grid_h * TILE_SIZE + 8.0))
 	add_child(mmi)
 
 
-func _build_tactical_overlay() -> void:
+func _rebuild_tactical_overlay() -> void:
+	if is_instance_valid(build_grid_overlay):
+		build_grid_overlay.queue_free()
+	_tile_overlays.clear()
+
 	build_grid_overlay = Node3D.new()
 	build_grid_overlay.name = "BuildGridOverlay"
-	build_grid_overlay.visible = false
+	build_grid_overlay.visible = _build_overlay_visible
 	add_child(build_grid_overlay)
 
 	var mat_ok := StandardMaterial3D.new()
@@ -955,9 +1217,156 @@ func _build_tactical_overlay() -> void:
 				var mi := MeshInstance3D.new()
 				mi.mesh = quad
 				mi.material_override = mat_ok
-				mi.position = tile_to_world(x, z, PLATEAU_Y + 0.09)
+				mi.position = tile_to_world(x, z, get_surface_y(Vector2i(x, z)) + 0.05)
 				build_grid_overlay.add_child(mi)
 				_tile_overlays[Vector2i(x, z)] = mi
+
+
+func announce_dynamic_path(dyn_idx: int) -> Dictionary:
+	if dyn_idx < 0 or dyn_idx >= _dynamic_defs.size():
+		return {}
+	if _announced_dyn.has(dyn_idx) or _activated_dyn.has(dyn_idx):
+		return {}
+	var ddef: Dictionary = _dynamic_defs[dyn_idx]
+	var dpath: Array = ddef.get("path", [])
+	if dpath.is_empty():
+		return {}
+	_announced_dyn[dyn_idx] = true
+	var unlock_w := int(ddef.get("unlock_wave", 5))
+	var dname := str(ddef.get("name", "Geheim-Weg"))
+	var tiles := _expand_path_tiles(dpath)
+
+	var container := Node3D.new()
+	container.name = "PendingDynPath_%d" % dyn_idx
+	add_child(container)
+
+	var rift_mat := StandardMaterial3D.new()
+	rift_mat.albedo_color = Color(1.0, 0.32, 0.18, 0.56)
+	rift_mat.emission_enabled = true
+	rift_mat.emission = Color(1.0, 0.28, 0.14)
+	rift_mat.emission_energy_multiplier = 2.0
+	rift_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rift_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var tile_quad := PlaneMesh.new()
+	tile_quad.size = Vector2(TILE_SIZE * 0.72, TILE_SIZE * 0.72)
+
+	for g in tiles:
+		if not is_in_bounds(g) or citadels_list.has(g):
+			continue
+		announced_dynamic_tiles[g] = unlock_w
+		var y_base := get_road_y(g) + 0.16 if _is_road_like(tile_grid[g.y][g.x]) else get_surface_y(g) + 0.12
+		var m := MeshInstance3D.new()
+		m.mesh = tile_quad
+		m.material_override = rift_mat
+		m.position = tile_to_world(g.x, g.y, y_base)
+		container.add_child(m)
+
+	var sp: Vector2i = dpath[0]
+	var sp_y := get_surface_y(sp)
+	var beacon := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.22
+	cyl.bottom_radius = 0.75
+	cyl.height = 3.2
+	beacon.mesh = cyl
+	beacon.material_override = rift_mat
+	beacon.position = tile_to_world(sp.x, sp.y, sp_y + 1.65)
+	container.add_child(beacon)
+
+	var warn_lbl := Label3D.new()
+	warn_lbl.text = "! %s (W%d) !" % [dname, unlock_w]
+	warn_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	warn_lbl.font_size = 36
+	warn_lbl.pixel_size = 0.017
+	warn_lbl.modulate = Color(1.0, 0.48, 0.28)
+	warn_lbl.outline_size = 12
+	warn_lbl.outline_modulate = Color(0.05, 0.03, 0.04, 0.96)
+	warn_lbl.shaded = false
+	warn_lbl.render_priority = 5
+	warn_lbl.outline_render_priority = 4
+	warn_lbl.position = tile_to_world(sp.x, sp.y, sp_y + 3.45)
+	container.add_child(warn_lbl)
+
+	_pending_path_visuals[dyn_idx] = {
+		"root": container,
+		"mat": rift_mat,
+		"tiles": tiles,
+		"beacon": beacon,
+	}
+	return {
+		"name": dname,
+		"unlock_wave": unlock_w,
+		"spawn_world": tile_to_world(sp.x, sp.y, sp_y),
+	}
+
+
+func activate_dynamic_path(dyn_idx: int) -> Dictionary:
+	if dyn_idx < 0 or dyn_idx >= _dynamic_defs.size() or _activated_dyn.has(dyn_idx):
+		return {}
+	var ddef: Dictionary = _dynamic_defs[dyn_idx]
+	var dpath: Array = ddef.get("path", [])
+	if dpath.is_empty():
+		return {}
+	_activated_dyn[dyn_idx] = true
+
+	if _pending_path_visuals.has(dyn_idx):
+		var vis: Dictionary = _pending_path_visuals[dyn_idx]
+		var root: Node3D = vis.get("root", null)
+		if is_instance_valid(root):
+			root.queue_free()
+		for g in vis.get("tiles", []):
+			announced_dynamic_tiles.erase(g)
+		_pending_path_visuals.erase(dyn_idx)
+
+	var carved_tiles := _expand_path_tiles(dpath)
+	var breach_tiles: Array[Vector2i] = []
+	for g in carved_tiles:
+		if not is_in_bounds(g) or citadels_list.has(g):
+			continue
+		if _scenic_props_by_tile.has(g):
+			var pnode: Node3D = _scenic_props_by_tile[g]
+			if is_instance_valid(pnode):
+				pnode.queue_free()
+			_scenic_props_by_tile.erase(g)
+		if not road_cells.has(g):
+			breach_tiles.append(g)
+		if river_cells.has(g):
+			tile_grid[g.y][g.x] = TileType.BRIDGE
+			_spawn_bridge_if_needed(g)
+		else:
+			tile_grid[g.y][g.x] = TileType.ROAD
+		road_cells[g] = true
+		buildable_grid[g.y][g.x] = false
+		obstacle_cells.erase(g)
+
+	var sp: Vector2i = dpath[0]
+	tile_grid[sp.y][sp.x] = TileType.SPAWN
+	if not breach_tiles.has(sp):
+		breach_tiles.append(sp)
+
+	# Enable buildable tiles along the newly constructed road (leaving outer 1-tile scenic border intact unless rune)
+	for g in carved_tiles:
+		for dz in range(-2, 3):
+			for dx in range(-2, 3):
+				var nb := Vector2i(g.x + dx, g.y + dz)
+				if nb.x >= 1 and nb.x < grid_w - 1 and nb.y >= 1 and nb.y < grid_h - 1:
+					if tile_grid[nb.y][nb.x] == TileType.GRASS and nb != _bank_coord and not obstacle_cells.has(nb):
+						buildable_grid[nb.y][nb.x] = true
+
+	paths.append(dpath)
+	var new_portal_idx := paths.size() - 1
+	_append_world_path(dpath)
+	_rebuild_terrain_meshes()
+	_rebuild_tactical_overlay()
+	_spawn_portal_for_path(dpath, true, false)
+
+	return {
+		"portal_idx": new_portal_idx,
+		"breached_tiles": breach_tiles,
+		"spawn_world": tile_to_world(sp.x, sp.y, get_road_y(sp)),
+		"name": str(ddef.get("name", "Geheim-Weg")),
+	}
 
 
 func _get_rune_color(rtype: String) -> Color:
@@ -1012,10 +1421,21 @@ func _spawn_rune_claim_vfx(pos: Vector3, col: Color) -> void:
 
 
 func _process(delta: float) -> void:
-	if _rune_visuals.is_empty() and _rune_fx.is_empty():
+	if _rune_visuals.is_empty() and _rune_fx.is_empty() and _pending_path_visuals.is_empty():
 		return
 	var real_dt := delta / maxf(0.1, Engine.time_scale)
 	_rune_anim_time += real_dt
+
+	for dyn_idx in _pending_path_visuals.keys():
+		var pv: Dictionary = _pending_path_visuals[dyn_idx]
+		var rmat: StandardMaterial3D = pv.get("mat", null)
+		if rmat:
+			var pulse := 0.5 + 0.5 * sin(_rune_anim_time * 5.2 + float(dyn_idx))
+			rmat.albedo_color.a = 0.28 + 0.48 * pulse
+			rmat.emission_energy_multiplier = 1.3 + 1.9 * pulse
+		var beacon: Node3D = pv.get("beacon", null)
+		if is_instance_valid(beacon):
+			beacon.rotate_y(real_dt * 2.2)
 
 	var gm := get_parent()
 	var has_towers_dict := gm != null and "towers_by_tile" in gm
@@ -1038,7 +1458,7 @@ func _process(delta: float) -> void:
 				disc.visible = not claimed
 			if claimed:
 				rmat.emission_energy_multiplier = 2.2
-				_spawn_rune_claim_vfx(tile_to_world(rpos.x, rpos.y, PLATEAU_Y), entry["color"])
+				_spawn_rune_claim_vfx(tile_to_world(rpos.x, rpos.y, get_surface_y(rpos)), entry["color"])
 				if "audio_mgr" in gm and gm.audio_mgr:
 					gm.audio_mgr.play("rune_claim", -5.5)
 

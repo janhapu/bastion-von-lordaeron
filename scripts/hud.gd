@@ -305,6 +305,15 @@ func _populate_wave_intel_panel(intel: Dictionary, status_tag: String) -> void:
 	_wave_intel_title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.28) if has_boss else Color(1.0, 0.88, 0.34))
 	for c in _wave_intel_rows.get_children():
 		c.queue_free()
+	var dwarn := str(intel.get("dynamic_warning", ""))
+	if dwarn != "":
+		var wlbl := Label.new()
+		wlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wlbl.add_theme_font_size_override("font_size", 11 if mobile else 12)
+		wlbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.24))
+		wlbl.text = dwarn
+		_wave_intel_rows.add_child(wlbl)
 	var p_label := str(intel.get("portal_label", ""))
 	if p_label != "":
 		var plbl := Label.new()
@@ -447,7 +456,9 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 
 	var mut_id := str(level_def.get("mutator", ""))
 	if _mutator_panel and _mutator_label:
-		if mut_id != "":
+		if _get_ui_mode() == "mobile_portrait":
+			_mutator_panel.visible = false
+		elif mut_id != "":
 			var minfo := GameManager.get_mutator_info(mut_id)
 			if not minfo.is_empty():
 				_mutator_panel.visible = true
@@ -456,7 +467,7 @@ func update_state(level_def: Dictionary, gold: int, lives: int, wave_idx: int, t
 					var m_acc: Color = minfo.get("accent", Color(0.85, 0.70, 0.35))
 					_mutator_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.88), m_acc, 1))
 					_mutator_label.add_theme_color_override("font_color", m_acc.lightened(0.18))
-					_mutator_label.text = "Regel: %s (%s)" % [minfo["name"], minfo["desc"]]
+					_mutator_label.text = "Regel: %s" % minfo["name"] if _is_mobile_mode() else "Regel: %s (%s)" % [minfo["name"], minfo["desc"]]
 			else:
 				_mutator_panel.visible = false
 				_last_mutator_id = ""
@@ -729,7 +740,7 @@ func _build_ui() -> void:
 	_mission_row.add_child(_mutator_panel)
 
 	_mutator_label = Label.new()
-	_mutator_label.clip_text = true
+	_mutator_label.clip_text = false
 	_mutator_label.add_theme_font_size_override("font_size", 12)
 	_mutator_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mutator_panel.add_child(_mutator_label)
@@ -1409,7 +1420,7 @@ func _build_main_menu() -> void:
 	page_set.add_child(_menu_prog_box)
 
 	_menu_settings_unlock_btn = Button.new()
-	_menu_settings_unlock_btn.text = "Alle 20 Level freischalten: AUS"
+	_menu_settings_unlock_btn.text = "Alle %d Level freischalten: AUS" % CampaignData.get_level_count()
 	_menu_settings_unlock_btn.custom_minimum_size = Vector2(220, 34)
 	_menu_settings_unlock_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_button(_menu_settings_unlock_btn, Color(0.45, 0.78, 0.98))
@@ -1543,7 +1554,8 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 		_menu_unlock_all_btn.text = "Alle Level frei: EIN" if unlock_all else "Alle Level frei: AUS"
 		_style_button(_menu_unlock_all_btn, Color(0.35, 0.90, 0.55) if unlock_all else Color(0.50, 0.78, 0.98), unlock_all)
 	if _menu_settings_unlock_btn:
-		_menu_settings_unlock_btn.text = "Alle 20 Level freischalten: EIN" if unlock_all else "Alle 20 Level freischalten: AUS"
+		var tot_lvls := CampaignData.get_level_count()
+		_menu_settings_unlock_btn.text = ("Alle %d Level freischalten: EIN" % tot_lvls) if unlock_all else ("Alle %d Level freischalten: AUS" % tot_lvls)
 		_style_button(_menu_settings_unlock_btn, Color(0.35, 0.90, 0.55) if unlock_all else Color(0.45, 0.78, 0.98), unlock_all)
 
 	for i in range(_menu_diff_btns.size()):
@@ -1568,6 +1580,13 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 		var info_line: String = str(ldef["classes_hint"])
 		if not mut_info.is_empty() and not mobile:
 			info_line += "  |  Regel: %s" % mut_info["name"]
+		var has_elev := not (ldef.get("elevations", []) as Array).is_empty()
+		var dyn_cnt := (ldef.get("dynamic_paths", []) as Array).size()
+		var feat_hint := ""
+		if has_elev:
+			feat_hint += " | EBENEN"
+		if dyn_cnt > 0:
+			feat_hint += " | +%d GEHEIM-WEG" % dyn_cnt
 		var unlock_hint := ""
 		if not unlock_all:
 			if lvl_id == 2:
@@ -1581,8 +1600,8 @@ func _refresh_main_menu(campaign_stars: Dictionary, profile_state: Dictionary = 
 		if is_unlocked:
 			if mobile:
 				var st_tag := "%d/3*" % stars if stars > 0 else "Offen"
-				b.text = "L%d: %s  [%s]\n%dP | %d %s | %dW%s\nZiel: %s" % [
-					lvl_id, ldef["name"], st_tag, portals, gates, gate_word, (ldef["waves"] as Array).size(), unlock_hint, ldef["mission_desc"]
+				b.text = "L%d: %s  [%s]\n%dP | %d %s | %dW%s%s\nZiel: %s" % [
+					lvl_id, ldef["name"], st_tag, portals, gates, gate_word, (ldef["waves"] as Array).size(), feat_hint, unlock_hint, ldef["mission_desc"]
 				]
 			else:
 				var star_txt := "Sterne: %d/3" % stars if stars > 0 else "Offen"
@@ -1672,16 +1691,10 @@ func _update_rune_hover_tooltip() -> void:
 		return
 
 	var mp := vp.get_mouse_position()
-	var origin := cam3d.project_ray_origin(mp)
-	var dir := cam3d.project_ray_normal(mp)
-	if absf(dir.y) < 0.001:
+	var hit_pos: Vector3 = _game._raycast_ground(mp) if _game.has_method("_raycast_ground") else Vector3(-999, -999, -999)
+	if hit_pos == Vector3(-999, -999, -999):
 		_rune_tooltip_panel.visible = false
 		return
-	var t := (MapBuilder.PLATEAU_Y - origin.y) / dir.y
-	if t <= 0.0:
-		_rune_tooltip_panel.visible = false
-		return
-	var hit_pos := origin + dir * t
 	var grid_coord := mb.world_to_tile(hit_pos)
 	if not mb.is_in_bounds(grid_coord):
 		_rune_tooltip_panel.visible = false
@@ -2515,8 +2528,8 @@ func _calc_effective_preview(t: Tower, target_def: Dictionary) -> Dictionary:
 	var pt := str(target_def.get("proj_type", ""))
 	var is_magic := float(target_def.get("armor_pierce", 0.0)) >= 0.85 or pt in ["arcane_orb", "chain_lightning", "frost_nova", "banish_beam", "holy_bolt", "fire_bomb"]
 	var mag_mult := Tower.mutator_magic_bonus if is_magic else 1.0
-	var eff_dmg := base_dmg * (1.0 + 0.22 * float(t.overcharge_rank)) * t.buff_dmg_mult * t.rune_dmg_mult * Tower.mutator_dmg_mult * mag_mult
-	var eff_range := (float(target_def["range"]) + 0.65 * float(t.overcharge_rank)) * t.rune_range_mult * Tower.mutator_range_mult
+	var eff_dmg := base_dmg * (1.0 + 0.22 * float(t.overcharge_rank)) * t.buff_dmg_mult * t.rune_dmg_mult * t.elev_dmg_mult * Tower.mutator_dmg_mult * mag_mult
+	var eff_range := (float(target_def["range"]) + 0.65 * float(t.overcharge_rank)) * t.rune_range_mult * t.elev_range_mult * Tower.mutator_range_mult
 	return {"damage": eff_dmg, "range": eff_range}
 
 
@@ -2556,6 +2569,8 @@ func _refresh_inspector_and_command_card() -> void:
 		for cid in chain:
 			chain_names.append(TowerData.get_def(cid)["name"])
 		var buff_txt := "  |  [AURA-BUFF AKTIV!]" if t.is_buffed() else ""
+		if t.elevation_tier > 0:
+			buff_txt += "  |  [HOEHE E%d: +%d%% DMG, +%d%% RW]" % [t.elevation_tier, t.elevation_tier * 10, t.elevation_tier * 12]
 		if t.rune_type == "power":
 			buff_txt += "  |  [MACHT-RUNE +35% DMG]"
 		elif t.rune_type == "haste":
@@ -2886,7 +2901,9 @@ func _draw_minimap() -> void:
 
 	for z in range(gh):
 		for x in range(gw):
-			var t := _map.get_tile_type(Vector2i(x, z))
+			var gp := Vector2i(x, z)
+			var t := _map.get_tile_type(gp)
+			var elev := _map.get_tile_elevation(gp)
 			var col := grass_col
 			match t:
 				MapBuilder.TileType.ROAD:
@@ -2901,7 +2918,15 @@ func _draw_minimap() -> void:
 					col = Color(0.24, 0.56, 0.96)
 				MapBuilder.TileType.SCENIC:
 					col = grass_col.darkened(0.32)
+			if elev > 0 and t != MapBuilder.TileType.SPAWN and t != MapBuilder.TileType.CITADEL:
+				col = col.lightened(0.11 * float(elev))
 			_minimap.draw_rect(Rect2(x * cw, z * ch, cw + 0.5, ch + 0.5), col)
+
+	if not _map.announced_dynamic_tiles.is_empty():
+		var pulse := 0.45 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.008)
+		var warn_col := Color(1.0, 0.28, 0.16, pulse)
+		for dt in _map.announced_dynamic_tiles.keys():
+			_minimap.draw_rect(Rect2(float(dt.x) * cw, float(dt.y) * ch, cw + 0.5, ch + 0.5), warn_col)
 
 	for rpos in _map.rune_tiles.keys():
 		var rtype: String = _map.rune_tiles[rpos]

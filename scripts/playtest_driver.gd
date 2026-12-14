@@ -179,6 +179,18 @@ func _run_full_campaign_audit() -> void:
 			elif lvl_idx == 19 and w == total_waves:
 				await _wait_sim(9.5, 8.0)
 				await _capture("07_l20_6p_dual_gate_finale")
+			elif lvl_idx == 20 and w == 6:
+				await _wait_sim(6.5, 8.0)
+				await _capture("08_l21_3d_elevations")
+			elif lvl_idx == 21 and w == 4:
+				await _wait_sim(4.5, 8.0)
+				await _capture("09_l22_dyn_announced")
+			elif lvl_idx == 21 and w == 5:
+				await _wait_sim(5.5, 8.0)
+				await _capture("10_l22_dyn_opened")
+			elif lvl_idx == 25 and w == 9:
+				await _wait_sim(7.5, 8.0)
+				await _capture("11_l26_cataclysm_breach")
 
 			await _wait_until_wave_clear()
 			max_lives_seen = maxi(max_lives_seen, _game.lives)
@@ -190,8 +202,11 @@ func _run_full_campaign_audit() -> void:
 		level_results.append({
 			"level": lvl_idx + 1,
 			"name": _game.level_def["name"],
-			"portals": (_game.level_def["paths"] as Array).size(),
+			"portals": _game.map_builder.get_path_count(),
 			"gates": _game.map_builder.citadels_list.size(),
+			"max_elev_tier": _game.map_builder.max_elevation_tier,
+			"high_ground_towers": _game._count_high_ground_towers(),
+			"dynamic_breaches_survived": _game.dynamic_breaches_survived,
 			"mutator": _game.active_mutator,
 			"grid": "%dx%d" % [_game.map_builder.grid_w, _game.map_builder.grid_h],
 			"victory": victory,
@@ -215,9 +230,10 @@ func _run_full_campaign_audit() -> void:
 			"towers_built": _game.towers_built_count,
 			"evolutions_done": _game.evolutions_done_count,
 		})
-		print("[AUDIT] L%d (%dP, %dW) %s -> victory=%s lives=%d max_lives=%d mission=%s" % [
-			lvl_idx + 1, (_game.level_def["paths"] as Array).size(), total_waves,
-			_game.level_def["name"], str(victory), _game.lives, max_lives_seen, str(mstat["done"])
+		print("[AUDIT] L%d (%dP, %dW, E%d, D%d) %s -> victory=%s lives=%d mission=%s" % [
+			lvl_idx + 1, _game.map_builder.get_path_count(), total_waves,
+			_game.map_builder.max_elevation_tier, _game.dynamic_breaches_survived,
+			_game.level_def["name"], str(victory), _game.lives, str(mstat["done"])
 		])
 
 	var avg_fps := 0.0
@@ -259,12 +275,13 @@ func _rank_build_tiles() -> Array[Vector2i]:
 				if wp.distance_to(rpos) <= 13.0:
 					road_hits += 1
 			var rune_bonus := 6.0 if mb.get_rune_at(g) != "" else 0.0
+			var elev_bonus := 4.5 * float(mb.get_tile_elevation(g))
 			var best_cit_prox := 0.0
 			for cit in mb.citadels_list:
 				var cwp := mb.tile_to_world(cit.x, cit.y, 0.0)
 				var prox := maxf(0.0, 4.5 - wp.distance_to(cwp) * 0.08)
 				best_cit_prox = maxf(best_cit_prox, prox)
-			scored.append({"tile": g, "score": float(road_hits) + rune_bonus + best_cit_prox})
+			scored.append({"tile": g, "score": float(road_hits) + rune_bonus + elev_bonus + best_cit_prox})
 	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["score"]) > float(b["score"])
 	)
@@ -431,13 +448,14 @@ func _advance_plan(plan: Array, lvl_idx: int = 0) -> void:
 				_game.build_tower(path[0], tile)
 		if _game.towers_by_tile.has(tile):
 			var t: Tower = _game.towers_by_tile[tile]
-			_game.select_tower(t)
-			for step_idx in range(1, path.size()):
-				var cur_idx := path.find(t.tower_id)
-				if cur_idx != -1 and cur_idx < step_idx:
-					_game.evolve_selected_tower(path[step_idx])
-			if int(TowerData.get_def(t.tower_id)["tier"]) == 3 and t.can_overcharge() and _game.gold >= t.get_next_overcharge_cost() + 120:
-				_game.overcharge_selected_tower()
+			if is_instance_valid(t):
+				_game.select_tower(t)
+				for step_idx in range(1, path.size()):
+					var cur_idx := path.find(t.tower_id)
+					if cur_idx != -1 and cur_idx < step_idx:
+						_game.evolve_selected_tower(path[step_idx])
+				if int(TowerData.get_def(t.tower_id)["tier"]) == 3 and t.can_overcharge() and _game.gold >= t.get_next_overcharge_cost() + 120:
+					_game.overcharge_selected_tower()
 	_game.select_tower(null)
 
 

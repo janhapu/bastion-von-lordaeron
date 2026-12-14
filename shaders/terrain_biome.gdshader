@@ -8,6 +8,7 @@ uniform float uv_scale = 0.16;
 uniform float roughness_val = 0.90;
 
 varying vec3 v_world_pos;
+varying vec3 v_color;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -28,6 +29,7 @@ float value_noise(vec2 p) {
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_color = COLOR.rgb;
 }
 
 void fragment() {
@@ -48,7 +50,7 @@ void fragment() {
 	// Warm sunlit meadow vs rich mossy shadow contrast (avoid blowing out highlights)
 	vec3 sun_shift = base_albedo * vec3(0.98, 0.98, 0.88);
 	vec3 moss_shift = base_albedo * vec3(0.72, 0.82, 0.76);
-	ALBEDO = mix(moss_shift, sun_shift, clamp(macro_n * 0.72 + fine_n * 0.28, 0.0, 1.0));
+	ALBEDO = mix(moss_shift, sun_shift, clamp(macro_n * 0.72 + fine_n * 0.28, 0.0, 1.0)) * v_color;
 	ROUGHNESS = clamp(roughness_val - luma * 0.10, 0.72, 0.96);
 	METALLIC = 0.0;
 }
