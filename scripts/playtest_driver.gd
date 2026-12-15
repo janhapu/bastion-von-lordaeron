@@ -191,6 +191,15 @@ func _run_full_campaign_audit() -> void:
 			elif lvl_idx == 25 and w == 9:
 				await _wait_sim(7.5, 8.0)
 				await _capture("11_l26_cataclysm_breach")
+			elif lvl_idx == 26 and w == 7:
+				await _wait_sim(6.5, 8.0)
+				await _capture("12_l27_gruft_aufbruch")
+			elif lvl_idx == 30 and w == 7:
+				await _wait_sim(6.5, 8.0)
+				await _capture("13_l31_surprise_wave")
+			elif lvl_idx == 31 and w == total_waves:
+				await _wait_sim(10.0, 8.0)
+				await _capture("14_l32_finale")
 
 			await _wait_until_wave_clear()
 			max_lives_seen = maxi(max_lives_seen, _game.lives)

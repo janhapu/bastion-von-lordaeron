@@ -305,6 +305,15 @@ func _populate_wave_intel_panel(intel: Dictionary, status_tag: String) -> void:
 	_wave_intel_title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.28) if has_boss else Color(1.0, 0.88, 0.34))
 	for c in _wave_intel_rows.get_children():
 		c.queue_free()
+	var sur_t := str(intel.get("surprise_text", ""))
+	if sur_t != "":
+		var slbl := Label.new()
+		slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		slbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slbl.add_theme_font_size_override("font_size", 11 if mobile else 12)
+		slbl.add_theme_color_override("font_color", Color(0.86, 0.52, 1.0))
+		slbl.text = sur_t
+		_wave_intel_rows.add_child(slbl)
 	var dwarn := str(intel.get("dynamic_warning", ""))
 	if dwarn != "":
 		var wlbl := Label.new()
@@ -1321,8 +1330,15 @@ func _build_main_menu() -> void:
 		"phantom": "UNSICHTBAR! Nur Arkan/Schrein sehen & enttarnen ihn fuer alle.",
 		"phantom_lord": "TARN-BOSS (6 Leben): Unsichtbar & Aether! Konter: Schrein + Runenturm.",
 		"mech_colossus": "MECH-BOSS (6 Leben): 11.5 Ruestung! Konter: Sturm-EMP + Moerser.",
+		"banshee": "Fliegt & ist Aether! Konter: Greifen-Flak, Arkan.",
+		"bone_knight": "Regenerierender Schild + 7 Ruestung. Konter: Arkan, Frost.",
+		"plague_carrier": "Setzt bei Tod 4 Goblins frei! Konter: AoE, Kanone.",
+		"siege_golem": "12 Ruestung, Schild, laesst 2 Schredder zurueck! Konter: Sturm-EMP, Moerser.",
+		"wisp_swarm": "Extrem schnelle Aether-Schwaerme. Konter: AoE, Blitz.",
+		"lich_king": "BOSS (8 Leben): Beschwoert Skelette! Konter: Sniper, Drachenfeuer.",
+		"inferno_drake": "FLUG-BOSS (9 Leben): Laesst 4 Gargoyles fallen! Konter: Flak + Aura.",
 	}
-	for eid in ["goblin", "orc", "shield_orc", "skeleton", "ghost", "phantom", "gargoyle", "zeppelin", "steam_tank", "shredder", "shaman", "necromancer", "splitter_golem", "demon", "phantom_lord", "mech_colossus", "boss_lord", "frost_wyrm"]:
+	for eid in ["goblin", "orc", "shield_orc", "skeleton", "ghost", "phantom", "gargoyle", "zeppelin", "steam_tank", "shredder", "shaman", "necromancer", "splitter_golem", "banshee", "bone_knight", "plague_carrier", "wisp_swarm", "siege_golem", "demon", "phantom_lord", "mech_colossus", "boss_lord", "frost_wyrm", "lich_king", "inferno_drake"]:
 		var ed := WaveData.get_enemy_def(eid)
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL

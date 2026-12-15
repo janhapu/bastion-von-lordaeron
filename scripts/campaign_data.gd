@@ -212,7 +212,122 @@ const BIOMES := {
 		"sky_horizon": Color(0.54, 0.22, 0.42),
 		"ambient_energy": 0.74,
 	},
+	"moonlit_graveyard": {
+		"grass": Color(0.40, 0.52, 0.50),
+		"grass_blend": 0.80,
+		"road": Color(0.60, 0.62, 0.70),
+		"cliff": Color(0.36, 0.40, 0.50),
+		"water_shallow": Color(0.22, 0.46, 0.66, 0.90),
+		"water_deep": Color(0.06, 0.14, 0.32, 0.97),
+		"water_foam": Color(0.70, 0.86, 1.0, 0.86),
+		"water_speed": 0.42,
+		"sun_color": Color(0.72, 0.80, 1.0),
+		"sun_energy": 1.30,
+		"sky_top": Color(0.06, 0.08, 0.22),
+		"sky_horizon": Color(0.34, 0.42, 0.62),
+		"ambient_energy": 0.80,
+	},
+	"crimson_dusk": {
+		"grass": Color(0.72, 0.48, 0.38),
+		"grass_blend": 0.86,
+		"road": Color(0.82, 0.70, 0.62),
+		"cliff": Color(0.62, 0.38, 0.32),
+		"water_shallow": Color(0.90, 0.46, 0.30, 0.90),
+		"water_deep": Color(0.50, 0.14, 0.12, 0.97),
+		"water_foam": Color(1.0, 0.80, 0.62, 0.92),
+		"water_speed": 0.80,
+		"sun_color": Color(1.0, 0.68, 0.46),
+		"sun_energy": 1.55,
+		"sky_top": Color(0.30, 0.10, 0.24),
+		"sky_horizon": Color(0.92, 0.50, 0.38),
+		"ambient_energy": 0.76,
+	},
+	"emerald_dream": {
+		"grass": Color(0.40, 0.88, 0.62),
+		"grass_blend": 0.55,
+		"road": Color(0.88, 0.94, 0.80),
+		"cliff": Color(0.46, 0.66, 0.58),
+		"water_shallow": Color(0.18, 0.84, 0.76, 0.86),
+		"water_deep": Color(0.04, 0.38, 0.40, 0.96),
+		"water_foam": Color(0.86, 1.0, 0.94, 0.92),
+		"water_speed": 0.70,
+		"sun_color": Color(0.90, 1.0, 0.82),
+		"sun_energy": 1.62,
+		"sky_top": Color(0.10, 0.46, 0.56),
+		"sky_horizon": Color(0.62, 0.92, 0.80),
+		"ambient_energy": 0.82,
+	},
 }
+
+const WAVE_EARLY_THEMES := {
+	"undead": [
+		["Skelett-Vorhut", [["skeleton", 14, 0.48], ["goblin", 10, 0.42]]],
+		["Knochen-Trupp", [["skeleton", 14, 0.46], ["bone_knight", 4, 0.95]]],
+		["Seuchen-Spaeher", [["plague_carrier", 5, 0.85], ["skeleton", 10, 0.50]]],
+		["Irrlicht-Zug", [["wisp_swarm", 16, 0.36], ["ghost", 6, 0.55]]],
+	],
+	"air": [
+		["Gargoyle-Spaeher", [["gargoyle", 12, 0.46], ["skeleton", 10, 0.50]]],
+		["Zeppelin-Vorhut", [["zeppelin", 4, 1.15], ["goblin", 14, 0.42]]],
+		["Daemmer-Schwingen", [["gargoyle", 14, 0.44], ["wisp_swarm", 12, 0.36]]],
+	],
+	"mech": [
+		["Schredder-Vorhut", [["shredder", 12, 0.48], ["orc", 8, 0.65]]],
+		["Schild-Trupps", [["shield_orc", 9, 0.62], ["shredder", 10, 0.50]]],
+		["Pionier-Walze", [["steam_tank", 4, 1.15], ["orc", 10, 0.62]]],
+	],
+	"horde": [
+		["Ork-Vorhut", [["orc", 12, 0.60], ["goblin", 16, 0.40]]],
+		["Seuchen-Horde", [["plague_carrier", 5, 0.85], ["orc", 10, 0.62]]],
+		["Schild-Klan", [["shield_orc", 8, 0.62], ["goblin", 16, 0.40]]],
+	],
+}
+
+const WAVE_THEMES := {
+	"undead": [
+		["Knochenmarsch", [["skeleton", 16, 0.42], ["bone_knight", 5, 0.90]]],
+		["Seuchenzug", [["plague_carrier", 8, 0.70], ["skeleton", 14, 0.45]]],
+		["Geisterflut", [["wisp_swarm", 24, 0.30], ["ghost", 10, 0.45]]],
+		["Nekromanten-Zirkel", [["necromancer", 5, 0.85], ["bone_knight", 6, 0.80]]],
+		["Klagende Luefte", [["banshee", 12, 0.45], ["ghost", 10, 0.45]]],
+		["Tarn-Prozession (UNSICHTBAR!)", [["phantom", 16, 0.38], ["ghost", 10, 0.42]]],
+	],
+	"air": [
+		["Gargoyle-Schwingen", [["gargoyle", 18, 0.38], ["zeppelin", 6, 1.00]]],
+		["Banshee-Sturm", [["banshee", 16, 0.40], ["gargoyle", 12, 0.42]]],
+		["Zeppelin-Armada", [["zeppelin", 10, 0.80], ["banshee", 8, 0.50]]],
+		["Himmelsjagd", [["gargoyle", 22, 0.32], ["wisp_swarm", 18, 0.30]]],
+	],
+	"mech": [
+		["Dampfwalze", [["steam_tank", 8, 0.95], ["shredder", 14, 0.42]]],
+		["Golem-Kolonne", [["siege_golem", 4, 1.40], ["steam_tank", 5, 1.00]]],
+		["Schredder-Flut", [["shredder", 24, 0.32], ["shield_orc", 10, 0.55]]],
+		["Eiserne Phalanx", [["shield_orc", 14, 0.52], ["siege_golem", 3, 1.50]]],
+	],
+	"horde": [
+		["Orkflut", [["orc", 16, 0.55], ["goblin", 20, 0.34]]],
+		["Splitter-Welle", [["splitter_golem", 9, 0.95], ["plague_carrier", 6, 0.80]]],
+		["Schamanen-Zug", [["shaman", 7, 0.70], ["demon", 4, 1.20], ["orc", 10, 0.60]]],
+		["Daemonen-Sturm", [["demon", 7, 1.10], ["shield_orc", 10, 0.58]]],
+	],
+}
+
+const WAVE_BOSSES := [
+	["Lichkoenig erhebt sich (Beschwoerer-Boss)", [["lich_king", 1, 2.4], ["bone_knight", 6, 0.80]]],
+	["Infernodrache (Flug-Boss)", [["inferno_drake", 1, 2.4], ["banshee", 10, 0.50]]],
+	["Hoellenfuerst-Gefolge (Boss)", [["boss_lord", 1, 2.4], ["demon", 5, 1.10]]],
+	["Eisenkoloss (Mech-Boss)", [["mech_colossus", 1, 2.4], ["siege_golem", 3, 1.40]]],
+	["Schattenfuerst (Tarn-Boss)", [["phantom_lord", 1, 2.4], ["phantom", 14, 0.38]]],
+	["Eiswyrm (Flug-Boss)", [["frost_wyrm", 1, 2.4], ["gargoyle", 14, 0.40]]],
+]
+
+const AMBUSH_EARLY_TYPES := [
+	["bone_knight", 5], ["plague_carrier", 6], ["shield_orc", 8], ["wisp_swarm", 16],
+]
+
+const AMBUSH_TYPES := [
+	["bone_knight", 6], ["plague_carrier", 7], ["siege_golem", 3], ["banshee", 10], ["shield_orc", 10], ["wisp_swarm", 22],
+]
 
 const LEVELS := [
 	{
@@ -1343,12 +1458,318 @@ const LEVELS := [
 ]
 
 
+const EXTRA_LEVEL_SPECS := [
+	{
+		"id": 27,
+		"name": "Totenacker von Duskwood",
+		"subtitle": "Untote Flut: 2 Portale, 2 Gruft-Durchbrueche & Hinterhalte in 20 Wellen!",
+		"biome": "moonlit_graveyard",
+		"grid_w": 30,
+		"grid_h": 18,
+		"start_gold": 1350,
+		"start_lives": 26,
+		"river_cols": [],
+		"obstacles": [Vector2i(15, 5), Vector2i(15, 13), Vector2i(19, 12)],
+		"elevations": [{"rect": Rect2i(10, 6, 10, 6), "level": 1}],
+		"rune_tiles": [
+			{"pos": Vector2i(11, 7), "type": "power"},
+			{"pos": Vector2i(18, 7), "type": "range"},
+			{"pos": Vector2i(18, 11), "type": "haste"},
+			{"pos": Vector2i(12, 13), "type": "power"},
+		],
+		"paths": [
+			[Vector2i(0, 3), Vector2i(8, 3), Vector2i(8, 9), Vector2i(28, 9)],
+			[Vector2i(0, 15), Vector2i(14, 15), Vector2i(14, 9), Vector2i(28, 9)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 6, "unlock_wave": 7, "name": "Gruft-Aufbruch", "path": [Vector2i(22, 0), Vector2i(22, 9), Vector2i(28, 9)]},
+			{"announce_wave": 12, "unlock_wave": 13, "name": "Leichenpfad", "path": [Vector2i(22, 17), Vector2i(22, 9), Vector2i(28, 9)]},
+		],
+		"citadel": Vector2i(29, 9),
+		"classes_hint": "UNTOTE FLUT | 20 WELLEN | HINTERHALTE | 2 GRUFT-RISSE",
+		"mission_id": "kill_ethereal",
+		"mission_desc": "Mind. 12 Geister bannen & den Friedhof halten!",
+		"wave_gen": {"count": 20, "themes": ["undead", "horde"], "hp_start": 1.25, "hp_end": 5.50, "density": 0.92},
+	},
+	{
+		"id": 28,
+		"name": "Drachenhorst von Wyrmrest",
+		"subtitle": "Dreistufiger Horst, Fluss & Drachenschneisen (W6 & W12) - Luftangriffe & Hinterhalte!",
+		"biome": "crimson_dusk",
+		"grid_w": 34,
+		"grid_h": 20,
+		"start_gold": 1250,
+		"start_lives": 25,
+		"river_cols": [7],
+		"elevations": [
+			{"rect": Rect2i(10, 2, 10, 16), "level": 1},
+			{"rect": Rect2i(20, 2, 14, 16), "level": 2},
+		],
+		"rune_tiles": [
+			{"pos": Vector2i(12, 7), "type": "range"},
+			{"pos": Vector2i(17, 13), "type": "power"},
+			{"pos": Vector2i(26, 7), "type": "haste"},
+			{"pos": Vector2i(26, 13), "type": "range"},
+			{"pos": Vector2i(22, 6), "type": "power"},
+		],
+		"paths": [
+			[Vector2i(0, 4), Vector2i(14, 4), Vector2i(14, 10), Vector2i(32, 10)],
+			[Vector2i(0, 16), Vector2i(14, 16), Vector2i(14, 10), Vector2i(32, 10)],
+			[Vector2i(0, 10), Vector2i(32, 10)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 5, "unlock_wave": 6, "name": "Drachenschneise Nord", "path": [Vector2i(24, 0), Vector2i(24, 10), Vector2i(32, 10)]},
+			{"announce_wave": 11, "unlock_wave": 12, "name": "Drachenschneise Sued", "path": [Vector2i(24, 19), Vector2i(24, 10), Vector2i(32, 10)]},
+		],
+		"citadel": Vector2i(33, 10),
+		"classes_hint": "3 EBENEN | FLUSS | 3->5 PORTALE | LUFTANGRIFFE",
+		"mission_id": "kill_bosses_5",
+		"mission_desc": "Mindestens 5 Bosse am Horst bezwingen!",
+		"wave_gen": {"count": 22, "themes": ["air", "horde", "mech"], "hp_start": 1.45, "hp_end": 7.20, "density": 1.0},
+	},
+	{
+		"id": 29,
+		"name": "Versunkene Stadt von Zul'Aman",
+		"subtitle": "Zwei Fluesse, Tempelinsel mit Hoehenvorteil, 2 Tore & Tempel-Fluten (W8 & W16)!",
+		"biome": "emerald_dream",
+		"grid_w": 36,
+		"grid_h": 22,
+		"start_gold": 1680,
+		"start_lives": 26,
+		"river_cols": [12, 24],
+		"elevations": [{"rect": Rect2i(13, 6, 11, 10), "level": 1}],
+		"rune_tiles": [
+			{"pos": Vector2i(16, 6), "type": "power"},
+			{"pos": Vector2i(16, 12), "type": "range"},
+			{"pos": Vector2i(20, 12), "type": "haste"},
+			{"pos": Vector2i(20, 6), "type": "power"},
+			{"pos": Vector2i(8, 13), "type": "range"},
+		],
+		"paths": [
+			[Vector2i(0, 5), Vector2i(34, 5)],
+			[Vector2i(0, 16), Vector2i(34, 16)],
+			[Vector2i(0, 11), Vector2i(10, 11), Vector2i(10, 8), Vector2i(26, 8), Vector2i(26, 5), Vector2i(34, 5)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 7, "unlock_wave": 8, "name": "Tempel-Flut Sued", "path": [Vector2i(18, 21), Vector2i(18, 16), Vector2i(34, 16)]},
+			{"announce_wave": 15, "unlock_wave": 16, "name": "Tempel-Flut Nord", "path": [Vector2i(22, 0), Vector2i(22, 5), Vector2i(34, 5)]},
+		],
+		"citadel": Vector2i(35, 5),
+		"citadels": [Vector2i(35, 5), Vector2i(35, 16)],
+		"classes_hint": "2 FLUESSE | TEMPELINSEL | 2 TORE | 22 WELLEN",
+		"mission_id": "distinct_tier3",
+		"mission_desc": "4 verschiedene Meister-Tuerme (Stufe 3) errichten!",
+		"wave_gen": {"count": 22, "themes": ["undead", "air", "mech"], "hp_start": 1.25, "hp_end": 6.20, "density": 0.92},
+	},
+	{
+		"id": 30,
+		"name": "Eisthron-Bastion",
+		"subtitle": "Gestufte Eisfestung, 4 Portale, Eisstuerze (W10 & W16) & 24 Wellen voller Ueberraschungen!",
+		"biome": "icecrown_citadel",
+		"grid_w": 34,
+		"grid_h": 22,
+		"start_gold": 2100,
+		"start_lives": 30,
+		"river_cols": [],
+		"elevations": [
+			{"rect": Rect2i(8, 4, 18, 14), "level": 1},
+			{"rect": Rect2i(13, 8, 8, 6), "level": 2},
+		],
+		"rune_tiles": [
+			{"pos": Vector2i(12, 8), "type": "power"},
+			{"pos": Vector2i(22, 8), "type": "range"},
+			{"pos": Vector2i(12, 14), "type": "haste"},
+			{"pos": Vector2i(22, 14), "type": "power"},
+			{"pos": Vector2i(18, 11), "type": "range"},
+		],
+		"mutator": "iron_fortress",
+		"paths": [
+			[Vector2i(0, 3), Vector2i(10, 3), Vector2i(10, 7), Vector2i(24, 7), Vector2i(24, 11), Vector2i(32, 11)],
+			[Vector2i(0, 19), Vector2i(10, 19), Vector2i(10, 15), Vector2i(24, 15), Vector2i(24, 11), Vector2i(32, 11)],
+			[Vector2i(0, 11), Vector2i(8, 11), Vector2i(8, 9), Vector2i(24, 9), Vector2i(24, 11), Vector2i(32, 11)],
+			[Vector2i(16, 0), Vector2i(16, 5), Vector2i(6, 5), Vector2i(6, 13), Vector2i(24, 13), Vector2i(24, 11), Vector2i(32, 11)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 9, "unlock_wave": 10, "name": "Eissturz Nord", "path": [Vector2i(24, 0), Vector2i(24, 11), Vector2i(32, 11)]},
+			{"announce_wave": 15, "unlock_wave": 16, "name": "Eissturz Sued", "path": [Vector2i(24, 21), Vector2i(24, 11), Vector2i(32, 11)]},
+		],
+		"citadel": Vector2i(33, 11),
+		"classes_hint": "ZITADELLE | 4->6 PORTALE | EISERN | 24 WELLEN",
+		"mission_id": "survive_breaches",
+		"mission_desc": "Beide Eissturz-Durchbrueche ueberstehen & mit mind. 12 Leben siegen!",
+		"wave_gen": {"count": 24, "themes": ["undead", "air", "mech", "horde"], "hp_start": 1.15, "hp_end": 6.20, "density": 0.90},
+	},
+	{
+		"id": 31,
+		"name": "Zwielichtsumpf-Labyrinth",
+		"subtitle": "Felsen-Labyrinth, 3 Portale, 2 Geheimwege (W7 & W12) & jede 3. Welle eine Ueberraschung!",
+		"biome": "swamp",
+		"grid_w": 28,
+		"grid_h": 24,
+		"start_gold": 1850,
+		"start_lives": 28,
+		"river_cols": [],
+		"obstacles": [Vector2i(5, 8), Vector2i(5, 16), Vector2i(11, 6), Vector2i(11, 16), Vector2i(16, 8), Vector2i(16, 16), Vector2i(23, 8), Vector2i(23, 16)],
+		"rune_tiles": [
+			{"pos": Vector2i(12, 10), "type": "power"},
+			{"pos": Vector2i(17, 10), "type": "haste"},
+			{"pos": Vector2i(17, 15), "type": "range"},
+			{"pos": Vector2i(12, 15), "type": "power"},
+		],
+		"mutator": "shadow_fog",
+		"paths": [
+			[Vector2i(0, 4), Vector2i(20, 4), Vector2i(20, 12), Vector2i(26, 12)],
+			[Vector2i(0, 20), Vector2i(20, 20), Vector2i(20, 12), Vector2i(26, 12)],
+			[Vector2i(14, 0), Vector2i(14, 8), Vector2i(8, 8), Vector2i(8, 12), Vector2i(26, 12)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 6, "unlock_wave": 7, "name": "Moor-Durchbruch", "path": [Vector2i(18, 23), Vector2i(18, 20), Vector2i(20, 20), Vector2i(20, 12), Vector2i(26, 12)]},
+			{"announce_wave": 11, "unlock_wave": 12, "name": "Westtor-Schleuse", "path": [Vector2i(0, 12), Vector2i(26, 12)]},
+		],
+		"citadel": Vector2i(27, 12),
+		"classes_hint": "LABYRINTH | 3->5 PORTALE | UEBERRASCHUNGEN | NEBEL",
+		"mission_id": "surprise_hunter",
+		"mission_desc": "Mind. 5 Ueberraschungs-Wellen ueberstehen & mit mind. 10 Leben siegen!",
+		"wave_gen": {"count": 20, "themes": ["undead", "horde", "mech"], "hp_start": 1.20, "hp_end": 5.80, "density": 0.92},
+	},
+	{
+		"id": 32,
+		"name": "Weltenende: Der Sargeras-Pfad",
+		"subtitle": "Finale: 40x26, 5 Portale, 3 Weltenspalten, 2 Hochburgen & 28 Wellen mit Lichkoenig & Infernodrache!",
+		"biome": "twisting_nether",
+		"grid_w": 40,
+		"grid_h": 26,
+		"start_gold": 2200,
+		"start_lives": 30,
+		"river_cols": [4],
+		"elevations": [
+			{"rect": Rect2i(8, 1, 14, 24), "level": 1},
+			{"rect": Rect2i(22, 1, 18, 24), "level": 2},
+		],
+		"rune_tiles": [
+			{"pos": Vector2i(10, 5), "type": "power"},
+			{"pos": Vector2i(16, 9), "type": "range"},
+			{"pos": Vector2i(16, 13), "type": "haste"},
+			{"pos": Vector2i(16, 20), "type": "power"},
+			{"pos": Vector2i(26, 9), "type": "range"},
+			{"pos": Vector2i(26, 13), "type": "haste"},
+			{"pos": Vector2i(32, 13), "type": "power"},
+		],
+		"mutator": "boss_bounty",
+		"paths": [
+			[Vector2i(0, 3), Vector2i(12, 3), Vector2i(12, 7), Vector2i(38, 7)],
+			[Vector2i(0, 11), Vector2i(30, 11), Vector2i(30, 7), Vector2i(38, 7)],
+			[Vector2i(0, 22), Vector2i(12, 22), Vector2i(12, 18), Vector2i(38, 18)],
+			[Vector2i(0, 15), Vector2i(30, 15), Vector2i(30, 18), Vector2i(38, 18)],
+			[Vector2i(20, 0), Vector2i(20, 7), Vector2i(38, 7)],
+		],
+		"dynamic_paths": [
+			{"announce_wave": 8, "unlock_wave": 9, "name": "Weltenspalt Nord", "path": [Vector2i(34, 0), Vector2i(34, 7), Vector2i(38, 7)]},
+			{"announce_wave": 14, "unlock_wave": 15, "name": "Weltenspalt Sued", "path": [Vector2i(34, 25), Vector2i(34, 18), Vector2i(38, 18)]},
+			{"announce_wave": 20, "unlock_wave": 21, "name": "Weltenspalt Mitte", "path": [Vector2i(26, 25), Vector2i(26, 18), Vector2i(38, 18)]},
+		],
+		"citadel": Vector2i(39, 7),
+		"citadels": [Vector2i(39, 7), Vector2i(39, 18)],
+		"classes_hint": "FINALE 40x26 | 5->8 PORTALE | 28 WELLEN | LICHKOENIG",
+		"mission_id": "grand_finale",
+		"mission_desc": "Mind. 6 Bosse toeten & mit mindestens 10 Leben siegen!",
+		"wave_gen": {"count": 28, "themes": ["undead", "air", "mech", "horde"], "hp_start": 2.00, "hp_end": 13.50, "density": 1.15},
+	},
+]
+
+
 static func get_level_count() -> int:
-	return LEVELS.size()
+	return LEVELS.size() + EXTRA_LEVEL_SPECS.size()
+
+
+static var _extra_cache: Dictionary = {}
 
 
 static func get_level(idx: int) -> Dictionary:
-	return LEVELS[clampi(idx, 0, LEVELS.size() - 1)]
+	var i := clampi(idx, 0, get_level_count() - 1)
+	if i < LEVELS.size():
+		return LEVELS[i]
+	if not _extra_cache.has(i):
+		var spec: Dictionary = (EXTRA_LEVEL_SPECS[i - LEVELS.size()] as Dictionary).duplicate(true)
+		spec["waves"] = _build_waves(spec)
+		_extra_cache[i] = spec
+	return _extra_cache[i]
+
+
+static func _build_waves(spec: Dictionary) -> Array:
+	var gen: Dictionary = spec["wave_gen"]
+	var n := int(gen["count"])
+	var hp_s := float(gen["hp_start"])
+	var hp_e := float(gen["hp_end"])
+	var density := float(gen.get("density", 1.0))
+	var early_pool: Array = []
+	var pool: Array = []
+	for th in gen["themes"]:
+		for tpl in WAVE_EARLY_THEMES[str(th)]:
+			early_pool.append(tpl)
+		for tpl in WAVE_THEMES[str(th)]:
+			pool.append(tpl)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7700 + int(spec["id"]) * 131
+	var waves: Array = []
+	var last_pick := -1
+	var boss_cycle := rng.randi() % WAVE_BOSSES.size()
+	var sur_kinds := ["ambush", "rush", "goldrain", "supply", "bloodmoon"]
+	var sur_idx := rng.randi() % sur_kinds.size()
+	for i in range(1, n + 1):
+		var t := float(i - 1) / float(maxi(1, n - 1))
+		var hp_mult := hp_s + (hp_e - hp_s) * pow(t, 1.1)
+		var scale := (1.0 + 0.022 * float(i)) * density
+		var title := ""
+		var tpl_groups: Array = []
+		var is_boss_wave := false
+		if i == n:
+			title = "FINALE: Ansturm der Bosse!"
+			var extra := 1 if n <= 22 else 2
+			tpl_groups = [["lich_king", extra, 2.2], ["inferno_drake", extra, 2.2], ["boss_lord", extra, 2.2], ["phantom_lord", 1, 2.2], ["mech_colossus", 1, 2.2]]
+			is_boss_wave = true
+		elif i % 5 == 0:
+			var bt: Array = WAVE_BOSSES[boss_cycle % WAVE_BOSSES.size()]
+			boss_cycle += 1
+			title = str(bt[0])
+			tpl_groups = (bt[1] as Array).duplicate(true)
+			tpl_groups[0][1] = mini(4, 1 + i / 12)
+			is_boss_wave = true
+		else:
+			var active_pool := early_pool if i <= 4 else pool
+			var pick := rng.randi() % active_pool.size()
+			if pick == last_pick:
+				pick = (pick + 1 + rng.randi() % maxi(1, active_pool.size() - 1)) % active_pool.size()
+			last_pick = pick
+			title = str(active_pool[pick][0])
+			tpl_groups = (active_pool[pick][1] as Array).duplicate(true)
+		var groups: Array = []
+		for g in tpl_groups:
+			var cnt := int(g[1])
+			if not is_boss_wave or groups.size() > 0:
+				cnt = maxi(1, int(round(float(cnt) * scale)))
+			if i == n and groups.size() < 3:
+				cnt = int(g[1])
+			groups.append({"type": str(g[0]), "count": cnt, "interval": maxf(0.22, float(g[2]) * (1.0 - 0.008 * float(i)))})
+		var wd := {"wave": i, "title": title, "hp_mult": snappedf(hp_mult, 0.01), "groups": groups}
+		if not is_boss_wave and i >= 3 and i % 3 == 0:
+			var kind: String = sur_kinds[sur_idx % sur_kinds.size()]
+			sur_idx += 1
+			match kind:
+				"ambush":
+					var apool := AMBUSH_EARLY_TYPES if i < 8 else AMBUSH_TYPES
+					var at: Array = apool[rng.randi() % apool.size()]
+					wd["surprise"] = {"kind": "ambush", "type": str(at[0]), "count": int(round(float(at[1]) * (0.9 + 0.03 * float(i))))}
+				"rush":
+					wd["surprise"] = {"kind": "rush", "speed": 1.35}
+				"goldrain":
+					wd["surprise"] = {"kind": "goldrain", "bounty": 2.0, "hp": 1.15}
+				"supply":
+					wd["surprise"] = {"kind": "supply", "gold": 120 + 14 * i}
+				"bloodmoon":
+					wd["surprise"] = {"kind": "bloodmoon", "hp": 1.20, "lives": 2, "gold": 120 + 10 * i}
+		waves.append(wd)
+	return waves
 
 
 static func get_biome(biome_id: String) -> Dictionary:

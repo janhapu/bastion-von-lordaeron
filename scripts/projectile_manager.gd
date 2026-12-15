@@ -315,7 +315,8 @@ func _process(delta: float) -> void:
 						continue
 					var d := Vector2(e.global_position.x - fp.pos.x, e.global_position.z - fp.pos.z).length()
 					if d <= fp.radius:
-						e.take_damage(fp.dps * tick_dt, 0.45, fp.source, 1.0, true)
+						var fsrc: Node = fp.source if is_instance_valid(fp.source) else null
+						e.take_damage(fp.dps * tick_dt, 0.45, fsrc, 1.0, true)
 		if fp.timer <= 0.0:
 			if is_instance_valid(fp.node):
 				fp.node.queue_free()
@@ -338,6 +339,7 @@ func _process(delta: float) -> void:
 
 
 func _on_projectile_hit(p: ActiveProj) -> void:
+	var src: Tower = p.source if is_instance_valid(p.source) else null
 	var hit_pos := p.target_pos
 	var splash := float(p.def["splash"])
 	var pierce := float(p.def["armor_pierce"])
@@ -370,7 +372,7 @@ func _on_projectile_hit(p: ActiveProj) -> void:
 				if dist <= splash:
 					var falloff := lerpf(1.0, 0.58, dist / splash)
 					var cmult := _compute_class_mult(e, p.def)
-					e.take_damage(final_dmg * falloff, pierce, p.source, cmult)
+					e.take_damage(final_dmg * falloff, pierce, src, cmult)
 					if not e.is_dead:
 						if slow > 0.0:
 							e.apply_slow(slow, slow_dur)
@@ -385,7 +387,7 @@ func _on_projectile_hit(p: ActiveProj) -> void:
 						if reveal_dur > 0.0 and e.is_stealthed:
 							e.reveal_stealth(reveal_dur)
 						if burn_dps > 0.0:
-							e.apply_burn(burn_dps * 0.55, 3.0, p.source)
+							e.apply_burn(burn_dps * 0.55, 3.0, src)
 
 		var pt: String = p.def["proj_type"]
 		if pt == "frost_nova":
@@ -400,7 +402,7 @@ func _on_projectile_hit(p: ActiveProj) -> void:
 		elif pt == "fire_bomb":
 			_spawn_ring_burst(Vector3(hit_pos.x, 0.25, hit_pos.z), splash, Color(1.0, 0.42, 0.08), 0.38)
 			_spawn_impact_flash(Vector3(hit_pos.x, 0.35, hit_pos.z), Color(1.0, 0.48, 0.10), splash * 0.72, 0.30)
-			_spawn_fire_patch(Vector3(hit_pos.x, 0.08, hit_pos.z), splash * 0.78, burn_dps, burn_dur, p.source)
+			_spawn_fire_patch(Vector3(hit_pos.x, 0.08, hit_pos.z), splash * 0.78, burn_dps, burn_dur, src)
 			_play_audio("impact_boom", -13.5)
 		else:
 			_spawn_ring_burst(Vector3(hit_pos.x, 0.25, hit_pos.z), splash, Color(1.0, 0.62, 0.18), 0.36)
@@ -409,7 +411,7 @@ func _on_projectile_hit(p: ActiveProj) -> void:
 	else:
 		if is_instance_valid(p.target) and not p.target.is_dead:
 			var cmult := _compute_class_mult(p.target, p.def)
-			var dealt := p.target.take_damage(final_dmg, pierce, p.source, cmult)
+			var dealt := p.target.take_damage(final_dmg, pierce, src, cmult)
 			if not p.target.is_dead:
 				if slow > 0.0:
 					p.target.apply_slow(slow, slow_dur)

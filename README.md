@@ -1,4 +1,4 @@
-# Bastion von Lordaeron — Warcraft TD (`Web v1.6.0`)
+# Bastion von Lordaeron — Warcraft TD (`v1.7.0`)
 
 > ### **[JETZT DIREKT IN CHROME SPIELEN — Desktop & Handy-Hochformat (kein Download!)](https://janhapu.github.io/bastion-von-lordaeron/play/)**
 >
@@ -9,11 +9,12 @@
 
 Ein 3D-Tower-Defense-Spiel im Warcraft-Stil (Godot 4.7.2 / WebGL2), optimiert für **Google Chrome (Desktop & Handy im Hoch-/Querformat)**, **macOS** und **Windows**.
 
-## Neu in `Web v1.6.0` (Mehrere 3D-Ebenen, Dynamische Wege & Level 21–26)
+## Neu in `v1.7.0` (32 Level, 25 Gegnertypen, bis 28 Wellen & Überraschungen)
 
-- **Mehrere 3D-Ebenen & Höhenvorteil:** Terrassen-Karten (E1/E2) mit Klippenmauern, schrägen 3D-Straßenrampen und Höhenvorteil für Türme (`+10%` Schaden & `+12%` Reichweite pro Höhenstufe).
-- **Dynamische Wege mit Vorankündigung:** Versteckte Pfade & Portale werden 1 Welle vorher per Warnbanner, Minimap-Puls und roten 3D-Riss-Markierungen angekündigt und brechen in der Folgewelle auf (inkl. 100 % Gold-Rückerstattung für überbaute Türme).
-- **6 neue Kampagnen-Level (L21–L26):** Von den Terrassen von Eisenschmiede über Stromgarde, Karazhan, die Geißel-Schlucht und Ulduar bis zum 5-Portal-Kataklysmus *Weltenbruch*.
+- **6 neue Großkampagnen-Level (L27–L32)** mit **20 bis 28 Wellen** und **3 neuen Biomen** (Mondlicht-Friedhof, Purpur-Dämmerung, Smaragd-Traum) bis zum 8-Portal-Finale *Weltenende: Der Sargeras-Pfad* (`40x26`).
+- **7 neue Gegnertypen (jetzt 25 insgesamt):** Klagegeist-Banshee (`FLUG+AETHER`), Knochenritter (`UNTOT+SCHILD`), Seuchenträger, Belagerungs-Golem (`MECH+SCHILD`), Irrlicht-Schwarm sowie die Mega-Bosse **Lichkönig** & **Infernodrache**.
+- **5 Wellen-Überraschungen:** Hinterhalt aus einem Portal, Sturmlauf (`+35%` Tempo), Goldregen (`2x` Beute), Nachschub-Kiste (`+Gold`) & Blutmond (`+Leben & +Gold` bei Sieg).
+- **Mehrere 3D-Ebenen & Dynamische Wege:** Terrassen mit Höhenvorteil (`+10%` DMG / `+12%` Weite pro Ebene) sowie 1 Welle im Voraus angekündigte Geheim-Wege mit 100 % Turm-Rückerstattung beim Durchbruch.
 
 ## Weitere Highlights
 

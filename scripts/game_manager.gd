@@ -81,6 +81,12 @@ var boss_wyrm_kills := 0
 var boss_kills := 0
 var tier2_plus_evolutions := 0
 var dynamic_breaches_survived := 0
+var surprises_survived := 0
+var _wave_surprise: Dictionary = {}
+var _wave_surprise_text := ""
+var _wave_speed_mult := 1.0
+var _wave_bounty_mult := 1.0
+var _wave_hp_mult := 1.0
 var _forced_portals_this_wave: Array[int] = []
 var evolution_log: Array[String] = []
 var wave_logs: Array[Dictionary] = []
@@ -421,6 +427,12 @@ func load_level(idx: int, diff_idx: int = -1, menu_preview_mode: bool = false) -
 	boss_kills = 0
 	tier2_plus_evolutions = 0
 	dynamic_breaches_survived = 0
+	surprises_survived = 0
+	_wave_surprise = {}
+	_wave_surprise_text = ""
+	_wave_speed_mult = 1.0
+	_wave_bounty_mult = 1.0
+	_wave_hp_mult = 1.0
 	_forced_portals_this_wave.clear()
 	evolution_log.clear()
 	wave_logs.clear()
@@ -1039,6 +1051,56 @@ func call_next_wave() -> void:
 			raw_items[ri]["portal"] = p_first if ri < split_idx else p_second
 		raw_items[split_idx]["extra_delay"] = 2.4
 
+	_wave_speed_mult = 1.0
+	_wave_bounty_mult = 1.0
+	_wave_hp_mult = 1.0
+	_wave_surprise_text = ""
+	_wave_surprise = wdef.get("surprise", {})
+	if not _wave_surprise.is_empty():
+		var sk := str(_wave_surprise.get("kind", ""))
+		match sk:
+			"ambush":
+				var amb_p := -1
+				for pi in range(map_builder.get_path_count()):
+					if not act_portals.has(pi):
+						amb_p = pi
+				if amb_p < 0:
+					amb_p = map_builder.get_path_count() - 1
+				var amb_type := str(_wave_surprise.get("type", "orc"))
+				var amb_cnt := int(_wave_surprise.get("count", 6))
+				for ai in range(amb_cnt):
+					raw_items.append({
+						"type": amb_type,
+						"interval": 0.55,
+						"hp_mult": float(wdef["hp_mult"]),
+						"portal": amb_p,
+						"extra_delay": 5.0 if ai == 0 else 0.0,
+					})
+				if not act_portals.has(amb_p):
+					act_portals.append(amb_p)
+					map_builder.set_active_portals(act_portals)
+				_wave_surprise_text = "HINTERHALT aus Tor %d: %dx %s!" % [amb_p + 1, amb_cnt, str(WaveData.get_enemy_def(amb_type)["name"])]
+				has_boss = true
+			"rush":
+				_wave_speed_mult = float(_wave_surprise.get("speed", 1.35))
+				_wave_surprise_text = "STURMLAUF: Alle Gegner sind +%d%% schneller!" % int(round((_wave_speed_mult - 1.0) * 100.0))
+			"goldrain":
+				_wave_bounty_mult = float(_wave_surprise.get("bounty", 2.0))
+				_wave_hp_mult = float(_wave_surprise.get("hp", 1.15))
+				_wave_surprise_text = "GOLDREGEN: Doppelte Beute, Gegner +%d%% LP!" % int(round((_wave_hp_mult - 1.0) * 100.0))
+			"supply":
+				_wave_surprise_text = "NACHSCHUB-KISTE: +%dg nach dieser Welle!" % int(_wave_surprise.get("gold", 150))
+			"bloodmoon":
+				_wave_hp_mult = float(_wave_surprise.get("hp", 1.20))
+				_wave_surprise_text = "BLUTMOND: Gegner +%d%% LP, Belohnung +%d Leben & +%dg!" % [
+					int(round((_wave_hp_mult - 1.0) * 100.0)),
+					int(_wave_surprise.get("lives", 2)),
+					int(_wave_surprise.get("gold", 150)),
+				]
+		var sp_idx := int(act_portals[0]) if not act_portals.is_empty() else 0
+		var sp_pos: Vector3 = map_builder.get_portal_world_positions()[clampi(sp_idx, 0, maxi(0, map_builder.get_portal_world_positions().size() - 1))]
+		hud.add_floating_text(sp_pos + Vector3(0.0, 5.0, 0.0), "UEBERRASCHUNG! " + _wave_surprise_text, Color(0.86, 0.52, 1.0), true)
+
 	for ri in raw_items:
 		_spawn_queue.append(ri)
 
@@ -1057,7 +1119,7 @@ func _spawn_enemy(enemy_type: String, hp_mult: float, p_idx: int, start_dist: fl
 	var mmods := _get_mutator_enemy_mods()
 	var e := Enemy.new()
 	enemies_node.add_child(e)
-	e.setup(enemy_type, hp_mult * float(ddef["hp_mult"]) * float(mmods["hp_mult"]), map_builder, p_idx, start_dist, float(ddef["speed_mult"]) * float(mmods["spd_mult"]), float(ddef["armor_mult"]))
+	e.setup(enemy_type, hp_mult * float(ddef["hp_mult"]) * float(mmods["hp_mult"]) * _wave_hp_mult, map_builder, p_idx, start_dist, float(ddef["speed_mult"]) * float(mmods["spd_mult"]) * _wave_speed_mult, float(ddef["armor_mult"]))
 	if float(mmods["armor_bonus"]) > 0.0:
 		e.armor += float(mmods["armor_bonus"])
 	e.died.connect(_on_enemy_died)
@@ -1109,6 +1171,7 @@ func _on_enemy_died(e: Enemy, killer: Node) -> void:
 		else:
 			hud.add_floating_text(e.global_position + Vector3(0.0, 3.6, 0.0), "KOPFGELD! +150% GOLD!", Color(1.0, 0.82, 0.30), true)
 
+	bounty_mult *= _wave_bounty_mult
 	var gained := int(round(float(e.bounty) * bounty_mult))
 	gold += gained
 	total_gold_earned += gained
@@ -1150,6 +1213,27 @@ func _on_wave_cleared() -> void:
 	var bonus := 32 + current_wave_idx * 7
 	gold += bonus
 	total_gold_earned += bonus
+
+	if not _wave_surprise.is_empty():
+		surprises_survived += 1
+		if str(_wave_surprise.get("kind", "")) == "supply":
+			var sg := int(_wave_surprise.get("gold", 150))
+			gold += sg
+			total_gold_earned += sg
+			hud.add_floating_text(map_builder.get_bank_world() + Vector3(0.0, 4.4, 0.0), "NACHSCHUB-KISTE! +%dg" % sg, Color(1.0, 0.88, 0.30), true)
+		elif str(_wave_surprise.get("kind", "")) == "bloodmoon":
+			var bg := int(_wave_surprise.get("gold", 150))
+			var bl := int(_wave_surprise.get("lives", 2))
+			var cap := get_boss_bounty_life_cap() if active_mutator == "boss_bounty" else (_start_lives + 6)
+			lives = mini(cap, lives + bl)
+			gold += bg
+			total_gold_earned += bg
+			hud.add_floating_text(map_builder.get_bank_world() + Vector3(0.0, 4.4, 0.0), "BLUTMOND BESIEGT! +%d Leben & +%dg" % [bl, bg], Color(1.0, 0.42, 0.45), true)
+	_wave_surprise = {}
+	_wave_surprise_text = ""
+	_wave_speed_mult = 1.0
+	_wave_bounty_mult = 1.0
+	_wave_hp_mult = 1.0
 
 	var vault_gold := 0
 	for c in towers_node.get_children():
@@ -1644,6 +1728,9 @@ func get_mission_status() -> Dictionary:
 			var hg := _count_high_ground_towers()
 			done = hg >= 3
 			prog = "Hoehen-Tuerme (E1/E2): %d / 3" % hg
+		"surprise_hunter":
+			done = surprises_survived >= 5 and lives >= 10
+			prog = "Ueberraschungen %d/5 | Leben %d/10" % [surprises_survived, lives]
 		"survive_breaches":
 			var need_b := maxi(1, map_builder.get_dynamic_path_defs().size())
 			done = dynamic_breaches_survived >= need_b and lives >= 12
@@ -1794,8 +1881,15 @@ func get_wave_intel(wave_zero_idx: int) -> Dictionary:
 			break
 		elif idx + 1 >= aw and idx + 1 < uw and dyn_warn == "":
 			dyn_warn = "WEG-WARNUNG: In Welle %d bricht '%s' auf (roter Riss auf Karte)!" % [uw, dname]
+	var sur_txt := ""
+	if wdef.has("surprise"):
+		if wave_active and idx == current_wave_idx - 1 and _wave_surprise_text != "":
+			sur_txt = _wave_surprise_text
+		else:
+			sur_txt = "??? Diese Welle birgt eine UEBERRASCHUNG ???"
 	var p_plan := get_wave_portal_plan(idx)
 	return {
+		"surprise_text": sur_txt,
 		"wave_num": idx + 1,
 		"total_waves": waves.size(),
 		"title": wdef["title"],
